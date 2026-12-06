@@ -126,7 +126,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Theory & Book
     chapterPills: document.getElementById('chapterPills'),
-    theoryBody: document.getElementById('theoryBody')
+    theoryBody: document.getElementById('theoryBody'),
+
+    // Beginner-Friendly Simplified Controls
+    quickStartBanner: document.getElementById('quickStartBanner'),
+    dismissQuickStartBtn: document.getElementById('dismissQuickStartBtn'),
+    toggleQuickStartBtn: document.getElementById('toggleQuickStartBtn'),
+    advancedSettingsToggle: document.getElementById('advancedSettingsToggle'),
+    advancedSettingsBody: document.getElementById('advancedSettingsBody'),
+    advancedSettingsSummary: document.getElementById('advancedSettingsSummary'),
+    advancedDrawerChevron: document.getElementById('advancedDrawerChevron'),
+    freqValidationAlert: document.getElementById('freqValidationAlert'),
+    freqValidationText: document.getElementById('freqValidationText'),
+    bodeMagSubtitle: document.getElementById('bodeMagSubtitle'),
+    bodePhaseSubtitle: document.getElementById('bodePhaseSubtitle')
   };
 
   // Unit Switcher (Hz / rad/s) & 2*pi*f Conversion
@@ -450,6 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateFrequencyLabelsAndUnits();
     setupExamplesModal();
     setupAnalyticalStepsToggle();
+    setupSimplifiedUIControls();
     renderSidebarQuickExamples();
     renderTheoryNav();
     renderChapterContent('ch1');
@@ -694,12 +708,45 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Filter Type
+    // Filter Type (with automatic valid frequency adjustment)
     els.filterTypeSelect.addEventListener('change', (e) => {
       state.type = e.target.value;
       const isBand = state.type === 'bandpass' || state.type === 'bandstop';
       els.fpass2Group.style.display = isBand ? 'flex' : 'none';
       els.fstop2Group.style.display = isBand ? 'flex' : 'none';
+
+      // Auto-adjust frequency ordering when switching filter type so user never gets invalid specs
+      if (state.calcMode !== 'normalized') {
+        const mult = state.unit === 'rad/s' ? 2 * Math.PI : 1;
+        if (state.type === 'highpass' && state.fpass <= state.fstop) {
+          const tmp = state.fpass;
+          state.fpass = state.fstop;
+          state.fstop = tmp === state.fpass ? parseFloat((state.fpass * 0.4).toFixed(2)) : tmp;
+        } else if (state.type === 'lowpass' && state.fpass >= state.fstop) {
+          const tmp = state.fpass;
+          state.fpass = state.fstop;
+          state.fstop = tmp === state.fpass ? parseFloat((state.fpass * 2.5).toFixed(2)) : tmp;
+        } else if (state.type === 'bandpass') {
+          if (!(state.fstop < state.fpass && state.fpass < state.fpass2 && state.fpass2 < state.fstop2)) {
+            state.fstop = parseFloat((500 * mult).toFixed(2));
+            state.fpass = parseFloat((1000 * mult).toFixed(2));
+            state.fpass2 = parseFloat((2500 * mult).toFixed(2));
+            state.fstop2 = parseFloat((4000 * mult).toFixed(2));
+          }
+        } else if (state.type === 'bandstop') {
+          if (!(state.fpass < state.fstop && state.fstop < state.fstop2 && state.fstop2 < state.fpass2)) {
+            state.fpass = parseFloat((500 * mult).toFixed(2));
+            state.fstop = parseFloat((1000 * mult).toFixed(2));
+            state.fstop2 = parseFloat((2000 * mult).toFixed(2));
+            state.fpass2 = parseFloat((4000 * mult).toFixed(2));
+          }
+        }
+        if (els.fpassInput) els.fpassInput.value = state.fpass;
+        if (els.fstopInput) els.fstopInput.value = state.fstop;
+        if (els.fpass2Input) els.fpass2Input.value = state.fpass2;
+        if (els.fstop2Input) els.fstop2Input.value = state.fstop2;
+      }
+
       updateFrequencyLabelsAndUnits();
       recalculateAll();
     });
@@ -776,8 +823,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (els.downloadLtspiceBtn) {
       els.downloadLtspiceBtn.addEventListener('click', () => {
-        if (!state.circuit) calculate();
-        const asc = MatlabEngine.generateLtspiceAsc(state, state.circuit);
+        if (!state.circuitModel) recalculateAll();
+        const asc = MatlabEngine.generateLtspiceAsc(state, state.circuitModel);
         downloadFile('filter_circuit.asc', asc);
       });
     }
@@ -966,6 +1013,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 5. Update UI Summary and conversion hints
     if (!isNorm) updateFrequencyHints();
+    validateFrequenciesUI();
+    updateAdvancedSettingsSummary();
     updateSummaryBanner(effectiveN, filterModel, circuitModel);
 
     // 5b. Render Live Analytical Calculation Steps & Substituted Formulas (Chapters 1-4)
@@ -983,12 +1032,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateSummaryBanner(n, filterModel, circuitModel) {
     const totalStages = circuitModel.stages.length;
-    els.sumOrder.textContent = `N = ${n}`;
-    els.sumStages.textContent = `${totalStages} Aşama (${totalStages} Op-Amp)`;
-
     const isNorm = state.calcMode === 'normalized';
     const isBand = !isNorm && (state.type === 'bandpass' || state.type === 'bandstop');
     const isRadS = isNorm ? true : (state.unit === 'rad/s');
+
+    if (isBand) {
+      els.sumOrder.textContent = `N = ${n} (Toplam ${n * 2}. Derece)`;
+    } else {
+      els.sumOrder.textContent = `N = ${n}`;
+    }
+    els.sumStages.textContent = `${totalStages} Aşama (${totalStages} Op-Amp)`;
+
+    // Update Bode chart axis subtitles dynamically
+    if (els.bodeMagSubtitle && els.bodePhaseSubtitle) {
+      if (isNorm) {
+        els.bodeMagSubtitle.textContent = 'Genlik (dB) vs Normalize Frekans (Ω rad/s)';
+        els.bodePhaseSubtitle.textContent = 'Açı (Derece) vs Normalize Frekans (Ω rad/s)';
+      } else if (isRadS) {
+        els.bodeMagSubtitle.textContent = 'Genlik (dB) vs Açısal Frekans (rad/s)';
+        els.bodePhaseSubtitle.textContent = 'Açı (Derece) vs Açısal Frekans (rad/s)';
+      } else {
+        els.bodeMagSubtitle.textContent = 'Genlik (dB) vs Frekans (Hz)';
+        els.bodePhaseSubtitle.textContent = 'Açı (Derece) vs Frekans (Hz)';
+      }
+    }
 
     if (isNorm) {
       els.sumW0.textContent = `Ω_p = 1.0 rad/s | Ω_s = ${state.fstop.toFixed(2)} rad/s (r = ${state.fstop.toFixed(2)})`;
@@ -1552,7 +1619,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!bodyEl) return;
       const isHidden = bodyEl.style.display === 'none';
       bodyEl.style.display = isHidden ? 'block' : 'none';
-      if (textEl) textEl.textContent = isHidden ? '▾ Detayları Gizle' : '▸ Detayları Göster';
+      if (textEl) textEl.textContent = isHidden ? '▾ Çözüm Adımlarını Gizle' : '▸ Çözüm Adımlarını Göster';
     };
 
     if (accordionBtn) {
@@ -1605,6 +1672,136 @@ document.addEventListener('DOMContentLoaded', () => {
         window.print();
       });
     }
+  }
+
+  // Simplified Beginner-Friendly Controls (Quick-Start, Presets, Advanced Drawer, Validation)
+  function setupSimplifiedUIControls() {
+    // 1. Quick-Start Guide Banner (dismissible & toggleable)
+    const STORAGE_KEY = 'filterdesign_hide_quickstart';
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === '1' && els.quickStartBanner) {
+        els.quickStartBanner.style.display = 'none';
+      }
+    } catch (e) {}
+
+    if (els.dismissQuickStartBtn && els.quickStartBanner) {
+      els.dismissQuickStartBtn.addEventListener('click', () => {
+        els.quickStartBanner.style.display = 'none';
+        try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+      });
+    }
+
+    if (els.toggleQuickStartBtn && els.quickStartBanner) {
+      els.toggleQuickStartBtn.addEventListener('click', () => {
+        window.location.hash = '#/designer';
+        const isHidden = els.quickStartBanner.style.display === 'none';
+        els.quickStartBanner.style.display = isHidden ? 'block' : 'none';
+        try { localStorage.setItem(STORAGE_KEY, isHidden ? '0' : '1'); } catch (e) {}
+      });
+    }
+
+    // 2. Collapsible Advanced Settings Drawer
+    if (els.advancedSettingsToggle && els.advancedSettingsBody) {
+      els.advancedSettingsToggle.addEventListener('click', () => {
+        const isHidden = els.advancedSettingsBody.style.display === 'none';
+        els.advancedSettingsBody.style.display = isHidden ? 'flex' : 'none';
+        if (els.advancedDrawerChevron) {
+          els.advancedDrawerChevron.textContent = isHidden ? '▾' : '▸';
+        }
+      });
+    }
+
+    // 3. 1-Click Beginner Quick Presets
+    const quickPresets = {
+      audio_lpf: { type: 'lowpass', approx: 'butterworth', fpass: 1000, fstop: 2500, passDb: 1.0, stopDb: 40, manualOrder: false },
+      voice_hpf: { type: 'highpass', approx: 'chebyshev', fpass: 500, fstop: 200, passDb: 0.5, stopDb: 35, manualOrder: false },
+      radio_bpf: { type: 'bandpass', approx: 'butterworth', fstop: 500, fpass: 1000, fpass2: 3000, fstop2: 5000, passDb: 1.0, stopDb: 30, manualOrder: false },
+      hum_bsf: { type: 'bandstop', approx: 'butterworth', fpass: 35, fstop: 48, fstop2: 52, fpass2: 75, passDb: 1.0, stopDb: 30, manualOrder: false }
+    };
+
+    document.querySelectorAll('[data-quick-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-quick-preset');
+        const p = quickPresets[key];
+        if (!p) return;
+
+        // Ensure real-frequency Hz mode for beginner presets
+        if (state.calcMode === 'normalized') setCalcMode('unnormalized', false);
+        if (state.unit !== 'Hz') {
+          state.unit = 'Hz';
+          if (els.unitHzBtn) els.unitHzBtn.classList.add('active');
+          if (els.unitRadBtn) els.unitRadBtn.classList.remove('active');
+        }
+
+        state.type = p.type;
+        state.approx = p.approx;
+        state.fpass = p.fpass;
+        state.fstop = p.fstop;
+        if (p.fpass2) state.fpass2 = p.fpass2;
+        if (p.fstop2) state.fstop2 = p.fstop2;
+        state.passDb = p.passDb;
+        state.stopDb = p.stopDb;
+        state.manualOrder = p.manualOrder;
+
+        if (els.filterTypeSelect) els.filterTypeSelect.value = state.type;
+        els.approxButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-approx') === state.approx));
+        if (els.fpassInput) els.fpassInput.value = state.fpass;
+        if (els.fstopInput) els.fstopInput.value = state.fstop;
+        if (els.fpass2Input) els.fpass2Input.value = state.fpass2;
+        if (els.fstop2Input) els.fstop2Input.value = state.fstop2;
+        if (els.passDbInput) els.passDbInput.value = state.passDb;
+        if (els.stopDbInput) els.stopDbInput.value = state.stopDb;
+        if (els.autoOrderToggle) els.autoOrderToggle.checked = !state.manualOrder;
+        if (els.orderInputGroup) els.orderInputGroup.style.display = state.manualOrder ? 'flex' : 'none';
+
+        const isBand = state.type === 'bandpass' || state.type === 'bandstop';
+        if (els.fpass2Group) els.fpass2Group.style.display = isBand ? 'flex' : 'none';
+        if (els.fstop2Group) els.fstop2Group.style.display = isBand ? 'flex' : 'none';
+
+        updateFrequencyLabelsAndUnits();
+        recalculateAll();
+      });
+    });
+  }
+
+  function validateFrequenciesUI() {
+    if (!els.freqValidationAlert || !els.freqValidationText) return;
+    if (state.calcMode === 'normalized') {
+      if (state.fstop <= 1.0) {
+        els.freqValidationText.textContent = '⚠️ Normalize modda durdurma oranı (Ω_s) 1.0 değerinden büyük olmalıdır.';
+        els.freqValidationAlert.style.display = 'flex';
+      } else {
+        els.freqValidationAlert.style.display = 'none';
+      }
+      return;
+    }
+
+    let warning = '';
+    if (state.type === 'lowpass' && state.fpass >= state.fstop) {
+      warning = '⚠️ Alçak Geçiren filtrede Geçirme Frekansı (f_pass), Durdurma Frekansından (f_stop) küçük olmalıdır.';
+    } else if (state.type === 'highpass' && state.fpass <= state.fstop) {
+      warning = '⚠️ Yüksek Geçiren filtrede Geçirme Frekansı (f_pass), Durdurma Frekansından (f_stop) büyük olmalıdır.';
+    } else if (state.type === 'bandpass' && !(state.fstop < state.fpass && state.fpass < state.fpass2 && state.fpass2 < state.fstop2)) {
+      warning = '⚠️ Bant Geçiren filtrede frekanslar şu sırada olmalıdır: f_s1 < f_p1 < f_p2 < f_s2.';
+    } else if (state.type === 'bandstop' && !(state.fpass < state.fstop && state.fstop < state.fstop2 && state.fstop2 < state.fpass2)) {
+      warning = '⚠️ Bant Söndüren filtrede frekanslar şu sırada olmalıdır: f_p1 < f_s1 < f_s2 < f_p2.';
+    }
+
+    if (warning) {
+      els.freqValidationText.textContent = warning;
+      els.freqValidationAlert.style.display = 'flex';
+    } else {
+      els.freqValidationAlert.style.display = 'none';
+    }
+  }
+
+  function updateAdvancedSettingsSummary() {
+    if (!els.advancedSettingsSummary) return;
+    const modeLabel = state.calcMode === 'normalized' ? 'Normalize (Ω_p=1)' : 'Gerçek Frekans';
+    const orderLabel = state.manualOrder ? `Manuel N=${state.order}` : 'Otomatik N';
+    const cLabel = state.baseC >= 1e-6 ? `${state.baseC * 1e6} µF` : `${Math.round(state.baseC * 1e9)} nF`;
+    const stdLabel = state.useStandard ? ' • E24/E12' : '';
+    els.advancedSettingsSummary.textContent = `${modeLabel} • ${orderLabel} • ${cLabel}${stdLabel}`;
   }
 
   function drawAllPlots() {

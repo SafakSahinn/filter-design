@@ -79,7 +79,8 @@ const LabReportModal = (() => {
       butterworth: 'Butterworth (Maksimum Düz)',
       chebyshev: 'Chebyshev Tip I (Eşit Dalgalı)',
       inv_chebyshev: 'Ters Chebyshev (Tip II)',
-      elliptic: 'Eliptik (Cauer)'
+      elliptic: 'Eliptik (Cauer)',
+      bessel: 'Bessel (Doğrusal Faz)'
     }[config.approx] || config.approx;
 
     let typeName = {
@@ -132,7 +133,7 @@ const LabReportModal = (() => {
             </tr>
             <tr>
               <td style="padding: 6px; font-weight: 600;">Hesaplanan Derece (N):</td>
-              <td style="padding: 6px; font-weight: 700; color: #1e3a8a;">N = ${filterModel.order}</td>
+              <td style="padding: 6px; font-weight: 700; color: #1e3a8a;">N = ${filterModel.N || config.order || '-'}</td>
               <td style="padding: 6px; font-weight: 600;">Aktif Kat Sayısı:</td>
               <td style="padding: 6px;">${circuitModel.stages.length} Aşama (Biquad/Buffer)</td>
             </tr>

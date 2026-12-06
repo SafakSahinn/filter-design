@@ -736,8 +736,8 @@ const CircuitEngine = (() => {
           </svg>
         </div>
         <div class="stage-components-table" style="background: #fafaf9; border-top: 1px solid var(--border); padding: 12px 16px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <div style="font-weight: 700; font-size: 13px; color: var(--text-h);">📦 Bileşen Listesi & E24/E12 Standart Seçimi (BOM):</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
+            <div style="font-weight: 700; font-size: 13px; color: var(--text-h);">📦 Bileşen Listesi & E24/E12 Standart Seçimi (BOM)</div>
             <div style="font-size: 11px; color: var(--muted);">Standart %1 Metal Film & C0G/NP0 Kılıf Karşılıkları</div>
           </div>
           <div style="overflow-x: auto;">

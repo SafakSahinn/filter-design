@@ -23,7 +23,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
 
   <!-- Application Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <div class="app-container">
@@ -38,60 +38,25 @@
       </div>
 
       <div class="sidebar-scroll">
-        <div class="nav-section-title">Filtre Tasarımı</div>
+        <div class="nav-section-title">Tasarım & Analiz</div>
         <div class="nav-item active" data-tab="designer">
           <span class="nav-icon">⚡</span>
-          <span>İnteraktif Tasarımcı</span>
-          <span class="nav-badge">Canlı</span>
+          <span>Filtre Tasarımcısı</span>
         </div>
         <div class="nav-item" data-tab="circuit">
           <span class="nav-icon">🔌</span>
           <span>Devre Şematiği</span>
-          <span class="nav-badge">Bölüm 4</span>
         </div>
         <div class="nav-item" data-tab="matlab">
           <span class="nav-icon">💻</span>
           <span>MATLAB & SPICE</span>
-          <span class="nav-badge">.m / .cir</span>
         </div>
         <div class="nav-item" data-tab="compare">
           <span class="nav-icon">⚖️</span>
-          <span>Karşılaştırma Laboratuvarı</span>
+          <span>Karşılaştırma</span>
         </div>
 
-        <div class="nav-section-title" style="margin-top: 16px;">Gelişmiş Mühendislik & Sınav</div>
-        <div class="nav-item" id="navQuizBtn" style="cursor: pointer;">
-          <span class="nav-icon">🎓</span>
-          <span>Sınav Simülatörü & Quiz</span>
-          <span class="nav-badge" style="background: rgba(16,185,129,0.1); color: #10b981;">Yeni</span>
-        </div>
-        <div class="nav-item" id="navMonteCarloBtn" style="cursor: pointer;">
-          <span class="nav-icon">🎲</span>
-          <span>Monte Carlo & Tolerans</span>
-          <span class="nav-badge" style="background: rgba(245,158,11,0.1); color: #b45309;">Yeni</span>
-        </div>
-        <div class="nav-item" id="navReportBtn" style="cursor: pointer;">
-          <span class="nav-icon">📄</span>
-          <span>Tasarım Raporu (PDF)</span>
-          <span class="nav-badge" style="background: rgba(99,102,241,0.1); color: #6366f1;">BOM</span>
-        </div>
-        <div class="nav-item" id="navScCalcBtn" style="cursor: pointer;">
-          <span class="nav-icon">⚡</span>
-          <span>Switched-Capacitor (SC)</span>
-          <span class="nav-badge" style="background: rgba(139,92,246,0.1); color: #8b5cf6;">CMOS</span>
-        </div>
-
-        <div class="nav-section-title" style="margin-top: 16px;">Kitap & Teori (Bölüm 1 - 4)</div>
-        <div class="nav-item" id="navFilterTypeGuide" style="cursor: pointer;">
-          <span class="nav-icon">📖</span>
-          <span>Filtre Türleri Rehberi</span>
-          <span class="nav-badge" style="background: rgba(61,90,254,0.1); color: var(--accent);">Pop-up</span>
-        </div>
-        <div class="nav-item" id="navApproxGuide" style="cursor: pointer;">
-          <span class="nav-icon">📊</span>
-          <span>Normalize Yaklaşımlar Rehberi</span>
-          <span class="nav-badge" style="background: rgba(61,90,254,0.1); color: var(--accent);">Pop-up</span>
-        </div>
+        <div class="nav-section-title" style="margin-top: 14px;">Konu Anlatımı & Sınav</div>
         <div class="nav-item" data-tab="ch1">
           <span class="nav-icon">📘</span>
           <span>Bölüm 1: Giriş & Seçicilik</span>
@@ -108,14 +73,43 @@
           <span class="nav-icon">📕</span>
           <span>Bölüm 4: Aktif Devreler</span>
         </div>
+        <div class="nav-item" id="navQuizBtn" style="cursor: pointer;">
+          <span class="nav-icon">🎓</span>
+          <span>Sınav Simülatörü</span>
+        </div>
 
-        <div class="nav-section-title" style="margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-          <span style="white-space: nowrap;">Kitap Örnekleri</span>
-          <span style="font-size: 10.5px; cursor: pointer; color: var(--accent); white-space: nowrap; font-weight: 600;" id="sidebarAllExamplesBtn">Tümü (25) →</span>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 4px; padding: 0 4px;" id="sidebarQuickExamples">
-          <!-- Will be populated dynamically with key examples -->
-        </div>
+        <details class="sidebar-details" id="sidebarAdvancedTools">
+          <summary class="sidebar-details-summary">
+            <span>Gelişmiş Araçlar & Rehberler</span>
+            <span class="sidebar-details-chevron">▸</span>
+          </summary>
+          <div style="margin-top: 4px;">
+            <div class="nav-item" id="navMonteCarloBtn" style="cursor: pointer;">
+              <span class="nav-icon">🎲</span>
+              <span>Monte Carlo & Tolerans</span>
+            </div>
+            <div class="nav-item" id="navReportBtn" style="cursor: pointer;">
+              <span class="nav-icon">📄</span>
+              <span>Tasarım Raporu (PDF)</span>
+            </div>
+            <div class="nav-item" id="navScCalcBtn" style="cursor: pointer;">
+              <span class="nav-icon">⚡</span>
+              <span>Switched-Capacitor (SC)</span>
+            </div>
+            <div class="nav-item" id="navFilterTypeGuide" style="cursor: pointer;">
+              <span class="nav-icon">📖</span>
+              <span>Filtre Türleri Rehberi</span>
+            </div>
+            <div class="nav-item" id="navApproxGuide" style="cursor: pointer;">
+              <span class="nav-icon">📊</span>
+              <span>Yaklaşımlar Rehberi</span>
+            </div>
+            <div class="nav-item" id="sidebarAllExamplesBtn" style="cursor: pointer;">
+              <span class="nav-icon">📚</span>
+              <span>Kitap Örnekleri (25)</span>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="sidebar-footer">
@@ -141,28 +135,18 @@
         <div class="top-actions">
           <!-- Frequency Unit Selector (Hz / rad/s) -->
           <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;">
-            <span>Birim:</span>
+            <span style="color: var(--muted);">Birim:</span>
             <div class="segmented-control" style="padding: 2px;">
-              <button class="segment-btn active" id="unitHzBtn" style="padding: 3px 8px; font-size: 11.5px;">Hz</button>
-              <button class="segment-btn" id="unitRadBtn" style="padding: 3px 8px; font-size: 11.5px;">rad/s (ω)</button>
+              <button class="segment-btn active" id="unitHzBtn" style="padding: 3px 9px; font-size: 11.5px;">Hz</button>
+              <button class="segment-btn" id="unitRadBtn" style="padding: 3px 9px; font-size: 11.5px;">rad/s</button>
             </div>
           </div>
 
-          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; user-select: none;">
-            <input type="checkbox" id="standardCompToggle" />
-            <span>Standart E24/E12</span>
-          </label>
-          <button class="btn btn-sm" id="topReportBtn" style="background: rgba(99,102,241,0.08); color: #4f46e5; border-color: rgba(99,102,241,0.3); font-weight: 600;">
-            <span>📄 Tasarım Raporu</span>
-          </button>
-          <button class="btn btn-sm" id="topQuizBtn" style="background: rgba(16,185,129,0.08); color: #059669; border-color: rgba(16,185,129,0.3); font-weight: 600;">
-            <span>🎓 Sınav Simülatörü</span>
-          </button>
           <button class="btn btn-sm" id="openExamplesModalBtn" style="background: var(--panel);">
-            <span>📚 Örnekler (25)</span>
+            <span>📚 Kitap Örnekleri (25)</span>
           </button>
-          <button class="btn btn-primary" onclick="window.location.hash='#/matlab'">
-            <span>MATLAB Kodu</span>
+          <button class="btn btn-sm" id="toggleQuickStartBtn" title="3 adımlı başlangıç rehberini göster veya gizle">
+            <span>❓ Nasıl Kullanılır?</span>
           </button>
         </div>
       </header>
@@ -174,52 +158,75 @@
         <!-- VIEW 1: INTERACTIVE DESIGNER                                 -->
         <!-- ============================================================= -->
         <section class="tab-view active" id="view-designer">
-          <div class="view-header">
-            <h1 class="view-title">İnteraktif Analog Filtre Tasarımcısı</h1>
-            <p class="view-desc">Filtre parametrelerini girin; sistem transfer fonksiyonunu hesaplar, Bode genlik/faz, kutup-sıfır ve basamak grafiklerini çizer, Bölüm 4 op-amp devre elemanlarını sentezler.</p>
+          <div class="view-header" style="margin-bottom: 16px;">
+            <h1 class="view-title">İnteraktif Filtre Tasarımcısı</h1>
+            <p class="view-desc">Filtre tipini ve frekansları seçin; grafikler, op-amp devre şeması ve analitik çözümler anında hesaplansın.</p>
           </div>
 
-          <!-- Parameter Input Card -->
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">
-                <span>⚙️</span>
-                <span>Filtre Spesifikasyonları</span>
+          <!-- Dismissible 3-Step Quick-Start Guide for First-Time Users -->
+          <div class="quick-start-banner" id="quickStartBanner">
+            <div class="quick-start-top">
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-h); display: flex; align-items: center; gap: 6px;">
+                <span>👋</span>
+                <span>İlk Kez mi Kullanıyorsunuz? 3 Adımda Filtre Tasarlayın</span>
               </div>
-              <div style="font-size: 12px; color: var(--muted);">Canlı Otomatik Hesaplama</div>
+              <button type="button" class="btn btn-sm" id="dismissQuickStartBtn" style="padding: 2px 8px; font-size: 11.5px;">✕ Gizle</button>
             </div>
-
-            <!-- Mode Selector: Normalize vs. Normalize Olmayan (Unnormalized) -->
-            <div class="calc-mode-selector-wrap" style="display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; padding: 12px 14px; background: #fafaf9; border: 1px solid var(--border); border-radius: var(--radius-sm); flex-wrap: wrap;">
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span style="font-size: 13px; font-weight: 700; color: var(--text-h); display: flex; align-items: center; gap: 6px;">
-                  <span>🎛️</span>
-                  <span>Tasarım & Hesaplama Modu:</span>
-                </span>
-                <div class="segmented-control" id="calcModeSegmented">
-                  <button type="button" class="segment-btn active" data-calc-mode="unnormalized" id="btnModeUnnormalized">
-                    Normalize Olmayan (Gerçek Frekans & Devre / Bölüm 3-4)
-                  </button>
-                  <button type="button" class="segment-btn" data-calc-mode="normalized" id="btnModeNormalized">
-                    Normalize Prototip (Ω_p = 1.0 rad/s / Bölüm 2)
-                  </button>
+            <div class="quick-start-steps">
+              <div class="quick-start-step">
+                <span class="quick-start-num">1</span>
+                <div>
+                  <div class="quick-start-step-title">Hazır Şablon veya Değer Seçin</div>
+                  <div class="quick-start-step-desc">Aşağıdan bir hazır şablona tıklayın ya da geçirme/durdurma frekanslarını girin.</div>
                 </div>
               </div>
-              <div id="calcModeInfoBadge">
-                <span class="stage-badge" id="calcModeBadgeText" style="background: rgba(61,90,254,0.08); color: var(--accent); font-weight: 600;">
-                  Bölüm 3 & 4: Gerçek Frekans & Aktif Devre Sentezi
-                </span>
+              <div class="quick-start-step">
+                <span class="quick-start-num">2</span>
+                <div>
+                  <div class="quick-start-step-title">Grafikleri Canlı İnceleyin</div>
+                  <div class="quick-start-step-desc">Bode genlik, faz, kutup-sıfır ve basamak yanıtı anında güncellenir.</div>
+                </div>
               </div>
+              <div class="quick-start-step">
+                <span class="quick-start-num">3</span>
+                <div>
+                  <div class="quick-start-step-title">Devre & Formülleri Alın</div>
+                  <div class="quick-start-step-desc">Sol menüden Op-Amp şemasına, MATLAB/SPICE koduna veya adım adım çözüme geçin.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 1-Click Beginner Presets -->
+          <div class="quick-presets-bar">
+            <span class="quick-presets-label">⚡ Hızlı Başlangıç:</span>
+            <button type="button" class="chip-btn" data-quick-preset="audio_lpf">🔊 Ses Alçak Geçiren (1 kHz)</button>
+            <button type="button" class="chip-btn" data-quick-preset="voice_hpf">🎙️ Yüksek Geçiren (500 Hz)</button>
+            <button type="button" class="chip-btn" data-quick-preset="radio_bpf">📻 Bant Geçiren (1–3 kHz)</button>
+            <button type="button" class="chip-btn" data-quick-preset="hum_bsf">🔌 50 Hz Şebeke Çentiği</button>
+          </div>
+
+          <!-- Parameter Input Card (Streamlined) -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+              <div class="card-title">
+                <span>⚙️</span>
+                <span>Filtre Parametreleri</span>
+              </div>
+              <div style="font-size: 12px; color: var(--muted);">Değişiklikler anında hesaplanır</div>
+            </div>
+
+            <!-- Inline Frequency Validation Warning -->
+            <div class="validation-banner" id="freqValidationAlert">
+              <span id="freqValidationText"></span>
             </div>
 
             <div class="form-grid">
               <!-- Filter Type (Selectivity) -->
               <div class="form-group">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                  <label class="form-label" style="margin-bottom: 0;">Filtre Seçicilik Tipi</label>
-                  <button type="button" class="btn btn-sm" id="btnFilterTypeInfoModal" title="Filtre türleri hakkında ayrıntılı konu anlatımı, formüller ve şemalar için tıklayın" style="padding: 2px 8px; font-size: 11.5px; font-weight: 600; color: var(--accent); border-color: rgba(61,90,254,0.3); background: rgba(61,90,254,0.06); cursor: pointer;">
-                    📖 Türleri İncele (Pop-up)
-                  </button>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                  <label class="form-label" style="margin-bottom: 0;">Filtre Tipi</label>
+                  <button type="button" class="info-icon-btn" id="btnFilterTypeInfoModal" title="Filtre türleri rehberini aç">?</button>
                 </div>
                 <select class="form-control" id="filterTypeSelect">
                   <option value="lowpass">Alçak Geçiren (Lowpass)</option>
@@ -287,41 +294,74 @@
               </div>
             </div>
 
-            <!-- Approximation Switcher & Order Control -->
-            <div style="display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border);">
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span style="font-size: 12.5px; font-weight: 600;">Yaklaşım Türü:</span>
-                <div class="segmented-control">
-                  <button class="segment-btn active" data-approx="butterworth">Butterworth</button>
-                  <button class="segment-btn" data-approx="chebyshev">Chebyshev (Tip I)</button>
-                  <button class="segment-btn" data-approx="inv_chebyshev">Ters Chebyshev</button>
-                  <button class="segment-btn" data-approx="elliptic">Eliptik (Cauer)</button>
-                  <button class="segment-btn" data-approx="bessel">Bessel</button>
-                </div>
-                <button type="button" class="btn btn-sm" id="btnApproxInfoModal" title="Normalize filtre yaklaşımları hakkında ayrıntılı konu anlatımı, algoritmalar, formüller ve s-düzlemi şemaları için tıklayın" style="padding: 2px 8px; font-size: 11.5px; font-weight: 600; color: var(--accent); border-color: rgba(61,90,254,0.3); background: rgba(61,90,254,0.06); cursor: pointer;">
-                  📖 Yaklaşımları İncele (Pop-up)
-                </button>
+            <!-- Approximation Switcher (Clean single row) -->
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border);">
+              <span style="font-size: 12.5px; font-weight: 600; color: var(--text);">Yaklaşım:</span>
+              <div class="segmented-control approx-segmented">
+                <button class="segment-btn active" data-approx="butterworth">Butterworth</button>
+                <button class="segment-btn" data-approx="chebyshev">Chebyshev I</button>
+                <button class="segment-btn" data-approx="inv_chebyshev">Ters Chebyshev</button>
+                <button class="segment-btn" data-approx="elliptic">Eliptik (Cauer)</button>
+                <button class="segment-btn" data-approx="bessel">Bessel</button>
               </div>
+              <button type="button" class="info-icon-btn" id="btnApproxInfoModal" title="Filtre yaklaşımları rehberini aç">?</button>
+            </div>
 
-              <div style="display: flex; align-items: center; gap: 14px;">
-                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer;">
-                  <input type="checkbox" id="autoOrderToggle" checked />
-                  <span>Otomatik Derece Hesabı</span>
-                </label>
+            <!-- Collapsible Advanced Settings Drawer (Closed by Default for Beginners) -->
+            <div class="advanced-drawer">
+              <button type="button" class="advanced-drawer-toggle" id="advancedSettingsToggle">
+                <span>🛠️ Gelişmiş Ayarlar (Normalize Mod, Manuel Derece, Devre Bileşenleri)</span>
+                <span style="display: flex; align-items: center; gap: 8px;">
+                  <span class="advanced-drawer-summary" id="advancedSettingsSummary">Gerçek Frekans • Otomatik N • 10 nF</span>
+                  <span id="advancedDrawerChevron">▸</span>
+                </span>
+              </button>
 
-                <div class="form-group" id="orderInputGroup" style="display: none; flex-direction: row; align-items: center; gap: 6px;">
-                  <span style="font-size: 12px; font-weight: 600;">Derece N:</span>
-                  <input type="number" class="form-control" id="orderInput" value="4" min="1" max="10" style="width: 60px; padding: 4px 8px;" />
+              <div class="advanced-drawer-body" id="advancedSettingsBody" style="display: none;">
+                <!-- Mode Selector: Normalize vs. Normalize Olmayan -->
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span style="font-size: 12.5px; font-weight: 600; color: var(--text-h);">Hesaplama Modu:</span>
+                    <div class="segmented-control" id="calcModeSegmented">
+                      <button type="button" class="segment-btn active" data-calc-mode="unnormalized" id="btnModeUnnormalized">
+                        Gerçek Frekans (Bölüm 3–4)
+                      </button>
+                      <button type="button" class="segment-btn" data-calc-mode="normalized" id="btnModeNormalized">
+                        Normalize Prototip Ω_p=1 (Bölüm 2)
+                      </button>
+                    </div>
+                  </div>
+                  <span class="stage-badge" id="calcModeBadgeText" style="background: rgba(16,185,129,0.1); color: #10b981; font-weight: 600;">
+                    Bölüm 3 & 4: Gerçek Frekans & Aktif Devre Sentezi
+                  </span>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <span style="font-size: 12px; color: var(--muted);">Taban C:</span>
-                  <select class="form-control" id="baseCSelect" style="padding: 4px 8px; font-size: 12px;">
-                    <option value="1e-9">1 nF</option>
-                    <option value="10e-9" selected>10 nF (0.01 µF)</option>
-                    <option value="100e-9">100 nF (0.1 µF)</option>
-                    <option value="1e-6">1 µF</option>
-                  </select>
+                <!-- Order, Base C & E24/E12 Controls -->
+                <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+                  <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer;">
+                    <input type="checkbox" id="autoOrderToggle" checked />
+                    <span>Otomatik Derece Hesabı</span>
+                  </label>
+
+                  <div class="form-group" id="orderInputGroup" style="display: none; flex-direction: row; align-items: center; gap: 6px;">
+                    <span style="font-size: 12px; font-weight: 600;">Derece N:</span>
+                    <input type="number" class="form-control" id="orderInput" value="4" min="1" max="10" style="width: 64px; padding: 4px 8px;" />
+                  </div>
+
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="font-size: 12.5px; color: var(--muted);">Taban Kapasitör (C):</span>
+                    <select class="form-control" id="baseCSelect" style="padding: 4px 8px; font-size: 12px;">
+                      <option value="1e-9">1 nF</option>
+                      <option value="10e-9" selected>10 nF (0.01 µF)</option>
+                      <option value="100e-9">100 nF (0.1 µF)</option>
+                      <option value="1e-6">1 µF</option>
+                    </select>
+                  </div>
+
+                  <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; user-select: none;">
+                    <input type="checkbox" id="standardCompToggle" />
+                    <span>Standart E24/E12 Bileşenler</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -345,50 +385,24 @@
               <span class="summary-label">Toplam Devre Kazancı</span>
               <span class="summary-value" id="sumGain">K_tot = 1.000</span>
             </div>
-            <div class="summary-item" style="flex: 1; min-width: 200px;">
-              <span class="summary-label">Transfer Fonksiyonu Modeli</span>
-              <div id="transferFuncMath" style="font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--text-h); margin-top: 2px;">
+            <div class="summary-item" style="flex: 1; min-width: 180px;">
+              <span class="summary-label">Transfer Fonksiyonu</span>
+              <div id="transferFuncMath" style="font-family: var(--font-mono); font-size: 15px; font-weight: 600; color: var(--text-h); margin-top: 2px;">
                 H(s) = H₁(s) · H₂(s)
               </div>
             </div>
+            <button type="button" class="btn btn-sm btn-primary" onclick="window.location.hash='#/circuit'" style="margin-left: auto;">
+              🔌 Devre Şemasını Gör →
+            </button>
           </div>
 
-          <!-- Live Analytical Calculation & Formula Window (Açılır Kapanır Pencere) -->
-          <div class="card" id="analyticalStepsCard" style="margin-bottom: 24px; border-left: 4px solid var(--accent); box-shadow: var(--shadow-sm);">
-            <div class="card-header" style="cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;" id="toggleAnalyticalStepsBtn">
-              <div class="card-title" style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 18px;">📐</span>
-                <div>
-                  <div style="font-size: 15px; font-weight: 700; color: var(--text-h);">Adım Adım Analitik Formül ve Çözüm Penceresi</div>
-                  <div style="font-size: 12px; color: var(--muted); font-weight: normal;" id="formulaWindowSubtitle">
-                    Girdiğiniz spesifikasyonlara göre Les Thede formülleri ve canlı sayısal çözümler
-                  </div>
-                </div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span class="stage-badge" id="formulaModeBadge" style="background: rgba(61,90,254,0.1); color: var(--accent); font-weight: 600;">
-                  Bölüm 2-3-4 Canlı Çözüm
-                </span>
-                <button type="button" class="btn btn-sm btn-outline" id="btnOpenFormulaModal" title="Genişletilmiş tam ekran modal pencerede incele" style="font-size: 11.5px; padding: 4px 10px; cursor: pointer; display: flex; align-items: center; gap: 5px; color: var(--accent); border-color: rgba(61,90,254,0.3); background: #fbfbfa;">
-                  <span>⤢</span> <span>Tam Ekran Pencere</span>
-                </button>
-                <button type="button" class="btn btn-sm" id="btnToggleAnalyticalStepsAccordion" style="font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(61,90,254,0.06); border-color: rgba(61,90,254,0.3); padding: 4px 10px; cursor: pointer;">
-                  <span id="analyticalStepsToggleText">▾ Detayları Gizle</span>
-                </button>
-              </div>
-            </div>
-            <div id="analyticalStepsBody" style="padding: 18px 22px; display: block; border-top: 1px solid var(--border);">
-              <!-- Rendered dynamically by JS with step-by-step substituted formulas -->
-            </div>
-          </div>
-
-          <!-- Dynamic Plots 2x2 Grid -->
+          <!-- Dynamic Plots 2x2 Grid (Now immediately visible above the formula wall!) -->
           <div class="charts-grid">
             <!-- 1. Bode Magnitude Plot -->
             <div class="chart-card">
               <div class="card-header" style="margin-bottom: 8px; padding-bottom: 6px;">
-                <div class="card-title" style="font-size: 13.5px;">📈 Bode Büyüklük Yanıtı (Magnitude Response)</div>
-                <div style="font-size: 11px; color: var(--muted);">Genlik (dB) vs Frekans (Hz)</div>
+                <div class="card-title" style="font-size: 13.5px;">📈 Bode Büyüklük Yanıtı (Magnitude)</div>
+                <div style="font-size: 11px; color: var(--muted);" id="bodeMagSubtitle">Genlik (dB) vs Frekans (Hz)</div>
               </div>
               <div class="chart-canvas-wrap">
                 <canvas id="canvasBodeMag" class="chart-canvas"></canvas>
@@ -398,8 +412,8 @@
             <!-- 2. Bode Phase Plot -->
             <div class="chart-card">
               <div class="card-header" style="margin-bottom: 8px; padding-bottom: 6px;">
-                <div class="card-title" style="font-size: 13.5px;">🔄 Bode Faz Yanıtı (Phase Response)</div>
-                <div style="font-size: 11px; color: var(--muted);">Açı (Derece) vs Frekans (Hz)</div>
+                <div class="card-title" style="font-size: 13.5px;">🔄 Bode Faz Yanıtı (Phase)</div>
+                <div style="font-size: 11px; color: var(--muted);" id="bodePhaseSubtitle">Açı (Derece) vs Frekans (Hz)</div>
               </div>
               <div class="chart-canvas-wrap">
                 <canvas id="canvasBodePhase" class="chart-canvas"></canvas>
@@ -420,12 +434,41 @@
             <!-- 4. Step Response -->
             <div class="chart-card">
               <div class="card-header" style="margin-bottom: 8px; padding-bottom: 6px;">
-                <div class="card-title" style="font-size: 13.5px;">⏱️ Birim Basamak Yanıtı (Step Response)</div>
+                <div class="card-title" style="font-size: 13.5px;">⏱️ Birim Basamak Yanıtı (Step)</div>
                 <div style="font-size: 11px; color: var(--muted);">Zaman Domeninde Geçici Yanıt</div>
               </div>
               <div class="chart-canvas-wrap">
                 <canvas id="canvasStep" class="chart-canvas"></canvas>
               </div>
+            </div>
+          </div>
+
+          <!-- Live Analytical Calculation & Formula Window (Collapsed by Default for Clean Landing) -->
+          <div class="card" id="analyticalStepsCard" style="margin-bottom: 24px; border-left: 4px solid var(--accent); box-shadow: var(--shadow-sm);">
+            <div class="card-header" style="cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 0; border-bottom: none; padding-bottom: 0;" id="toggleAnalyticalStepsBtn">
+              <div class="card-title" style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">📐</span>
+                <div>
+                  <div style="font-size: 15px; font-weight: 700; color: var(--text-h);">Adım Adım Analitik Formül ve Çözüm Penceresi</div>
+                  <div style="font-size: 12px; color: var(--muted); font-weight: normal;" id="formulaWindowSubtitle">
+                    Sınav çalışması ve doğrulama için tüm ara hesap adımlarını görmek üzere tıklayın
+                  </div>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span class="stage-badge" id="formulaModeBadge" style="background: rgba(61,90,254,0.1); color: var(--accent); font-weight: 600;">
+                  Bölüm 2-3-4 Canlı Çözüm
+                </span>
+                <button type="button" class="btn btn-sm btn-outline" id="btnOpenFormulaModal" title="Genişletilmiş tam ekran modal pencerede incele" style="font-size: 11.5px; padding: 4px 10px; cursor: pointer; display: flex; align-items: center; gap: 5px; color: var(--accent); border-color: rgba(61,90,254,0.3); background: #fbfbfa;">
+                  <span>⤢</span> <span>Tam Ekran</span>
+                </button>
+                <button type="button" class="btn btn-sm" id="btnToggleAnalyticalStepsAccordion" style="font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(61,90,254,0.06); border-color: rgba(61,90,254,0.3); padding: 4px 10px; cursor: pointer;">
+                  <span id="analyticalStepsToggleText">▸ Çözüm Adımlarını Göster</span>
+                </button>
+              </div>
+            </div>
+            <div id="analyticalStepsBody" style="padding: 18px 22px; margin-top: 14px; display: none; border-top: 1px solid var(--border);">
+              <!-- Rendered dynamically by JS with step-by-step substituted formulas -->
             </div>
           </div>
         </section>
@@ -794,7 +837,7 @@
 
   <!-- Application Logic Scripts -->
   <script src="filter-engine.js?v=20261123_v5"></script>
-  <script src="circuit-engine.js?v=20261123_v5"></script>
+  <script src="circuit-engine.js?v=20261206_v9"></script>
   <script src="matlab-engine.js?v=20261123_v5"></script>
   <script src="book-examples.js?v=20261123_v5"></script>
   <script src="book-content.js?v=20261123_v5"></script>
@@ -802,11 +845,11 @@
   <script src="approx-modal.js?v=20261123_v5"></script>
   <script src="transform-modal.js?v=20261123_v5"></script>
   <script src="circuit-modal.js?v=20261123_v5"></script>
-  <script src="lab-report-modal.js?v=20261123_v5"></script>
-  <script src="monte-carlo-modal.js?v=20261123_v5"></script>
+  <script src="lab-report-modal.js?v=20261206_v10"></script>
+  <script src="monte-carlo-modal.js?v=20261206_v9"></script>
   <script src="quiz-modal.js?v=20261123_v5"></script>
   <script src="sc-modal.js?v=20261123_v5"></script>
   <script src="plotter.js?v=20261123_v7"></script>
-  <script src="app.js?v=20261123_v8"></script>
+  <script src="app.js?v=20261206_v9"></script>
 </body>
 </html>

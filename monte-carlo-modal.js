@@ -400,7 +400,7 @@ const MonteCarloModal = (() => {
       </div>
 
       <div style="background: #fafaf9; border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px;">
-        <div style="font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;">Standart Sapma (σ)</div>
+        <div style="font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.3px;">STANDART SAPMA (σ)</div>
         <div style="font-size: 18px; font-weight: 700; color: var(--text-h); margin-top: 2px;">±${stdDev.toFixed(1)} Hz</div>
         <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Bileşen Toleransı: ±${(tol * 100).toFixed(0)}%</div>
       </div>
