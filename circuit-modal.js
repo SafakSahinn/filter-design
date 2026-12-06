@@ -35,7 +35,7 @@ const FilterCircuitModal = (() => {
 
           <!-- Node VA -->
           <circle cx="145" cy="90" r="3.5" fill="#3d5afe" />
-          <text x="145" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#3d5afe">VA</text>
+          <text x="131" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#3d5afe">VA</text>
 
           <!-- Feedback Capacitor C1 from VA to Vout -->
           <line x1="145" y1="90" x2="145" y2="35" stroke="#2f2e2b" stroke-width="1.8" />

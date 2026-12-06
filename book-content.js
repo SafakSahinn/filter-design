@@ -333,6 +333,86 @@ const BookContent = (() => {
               </div>
             </div>
           `
+        },
+        {
+          id: 'ch1-4',
+          title: '1.4 Sınav Hazırlık: Temel Formül Özeti & Adım Adım Çözümlü Problemler',
+          content: `
+            <p>Bölüm 1 sınav sorularında en sık karşınıza çıkacak kavramlar; <strong>desibel (dB) ↔ genlik oranı dönüşümü</strong>, <strong>Hz ↔ rad/s dönüşümü</strong> ve dört filtre tipi için <strong>geçiş oranı ($r$)</strong> hesabıdır. Önce özet tabloyu inceleyin:</p>
+
+            <div class="compare-table-wrap" style="margin: 14px 0 18px;">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Filtre Tipi</th>
+                    <th>Frekans Sıralaması</th>
+                    <th>Geçiş Oranı ($r > 1$)</th>
+                    <th>Kullanım Amacı</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Alçak Geçiren (LP)</strong></td>
+                    <td>$0 < f_p < f_s$</td>
+                    <td>$r = f_s / f_p = \\omega_s / \\omega_p$</td>
+                    <td>Yüksek frekanslı gürültüyü ve örtüşmeyi (aliasing) engelleme</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Yüksek Geçiren (HP)</strong></td>
+                    <td>$0 < f_s < f_p$</td>
+                    <td>$r = f_p / f_s = \\omega_p / \\omega_s$</td>
+                    <td>DC bileşeni ve alçak frekanslı uğultuyu (50 Hz) kesme</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bant Geçiren (BP)</strong></td>
+                    <td>$f_{s1} < f_{p1} < f_{p2} < f_{s2}$</td>
+                    <td>$r = \\min(r_1, r_2)$ (Bölüm 3)</td>
+                    <td>Yalnızca belirli bir kanal/ses bandını geçirme</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bant Söndüren (BS)</strong></td>
+                    <td>$f_{p1} < f_{s1} < f_{s2} < f_{p2}$</td>
+                    <td>$r = \\min(r_1, r_2)$ (Bölüm 3)</td>
+                    <td>Dar bir girişim bandını (ör. 50/60 Hz şebeke) bastırma</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="theory-card" style="border-left: 4px solid var(--accent); margin-bottom: 14px;">
+              <h4>📝 Çözümlü Örnek 1.1: Desibel (dB) Zayıflama ve Açısal Frekans Dönüşümü</h4>
+              <p><strong>Soru:</strong> Bir alçak geçiren filtrenin geçirme frekansı $f_p = 1\\text{ kHz}$ noktasında gerilim genliği $|H(j\\omega_p)| = 0.707$ ve durdurma frekansı $f_s = 4\\text{ kHz}$ noktasında $|H(j\\omega_s)| = 0.01$ olarak ölçülmüştür. Bu iki noktadaki zayıflama değerlerini (dB), açısal frekansları ($\\omega_p, \\omega_s$) ve geçiş oranını ($r$) hesaplayınız.</p>
+              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                  <strong>Adım 1 — Desibel Zayıflama Hesabı:</strong>
+                  <div class="math-block">$$a_{\\text{pass}} = -20\\log_{10}(0.707) \\approx 3.01\\text{ dB}, \\qquad a_{\\text{stop}} = -20\\log_{10}(0.01) = 40\\text{ dB}$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> Zayıflama (attenuation) pozitif dB olarak tanımlanır; genlik $1/\\sqrt{2} \\approx 0.707$ olduğunda güç yarıya iner ($3\\text{ dB}$ noktası), genlik $1/100 = 0.01$ olduğunda zayıflama $40\\text{ dB}$ olur.</div>
+                </div>
+                <div>
+                  <strong>Adım 2 — Açısal Frekans ($\\omega = 2\\pi f$) ve Geçiş Oranı ($r$):</strong>
+                  <div class="math-block">$$\\omega_p = 2\\pi (1000) \\approx 6283.2\\text{ rad/s}, \\quad \\omega_s = 2\\pi (4000) \\approx 25132.7\\text{ rad/s}, \\quad r = \\frac{f_s}{f_p} = \\frac{4000}{1000} = 4.0$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> Transfer fonksiyonu $H(s)$ daima rad/s cinsinden çalışır; ancak geçiş oranı $r$ boyutsuz bir oran olduğu için $f_s/f_p$ veya $\\omega_s/\\omega_p$ aynı sonucu verir ($r > 1$ olmak zorundadır).</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="theory-card" style="border-left: 4px solid #10b981;">
+              <h4>📝 Çözümlü Örnek 1.2: Yüksek Geçiren Filtre Spesifikasyonu Okuma</h4>
+              <p><strong>Soru:</strong> $f_s = 400\\text{ Hz}$ altında en az $35\\text{ dB}$ bastırma, $f_p = 1200\\text{ Hz}$ üzerinde en fazla $1\\text{ dB}$ kayıp isteyen bir yüksek geçiren (HP) filtrenin geçiş oranı $r$ ve durdurma bandı maksimum gerilim oranı $|H(j\\omega_s)|$ nedir?</p>
+              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                  <strong>Adım 1 — Yüksek Geçiren Geçiş Oranı:</strong>
+                  <div class="math-block">$$r = \\frac{f_p}{f_s} = \\frac{1200\\text{ Hz}}{400\\text{ Hz}} = 3.0$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> Yüksek geçiren filtrede geçirme frekansı durdurma frekansından büyüktür ($f_p > f_s$). $r > 1$ kuralını sağlamak için oran $f_p / f_s$ olarak alınır.</div>
+                </div>
+                <div>
+                  <strong>Adım 2 — dB'den Lineer Genlik Oranına Geçiş:</strong>
+                  <div class="math-block">$$|H(j\\omega_s)| = 10^{-a_{\\text{stop}}/20} = 10^{-35/20} = 10^{-1.75} \\approx 0.01778 \\quad (\\approx \\%1.78)$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> $35\\text{ dB}$ bastırma, $400\\text{ Hz}$ altındaki gürültünün çıkışta giriş genliğinin en fazla $\\%1.78$'i kadar kalacağı anlamına gelir.</div>
+                </div>
+              </div>
+            </div>
+          `
         }
       ]
     },
@@ -625,6 +705,23 @@ const BookContent = (() => {
           `
         },
         {
+          id: 'ch2-5b',
+          title: '2.5.1 Bessel (Thomson) Yaklaşımı — Maksimum Düz Grup Gecikmesi',
+          content: `
+            <p>Klasik genlik yaklaşımları (Butterworth, Chebyshev, Eliptik) keskin frekans kesimine odaklanırken, <strong>Bessel (Thomson)</strong> filtresi geçirme bandında <strong>en doğrusal faz yanıtını</strong> ve <strong>en sabit grup gecikmesini (maximally flat group delay)</strong> hedefler. Darbe, kare dalga veya ses/haberleşme sinyallerinde şekil bozulmasını (overshoot / ringing) önlemek için tercih edilir.</p>
+            <div class="math-block">
+              $$\\tau(\\omega) = -\\frac{d\\phi(\\omega)}{d\\omega} \\approx \\text{sabit}, \\qquad H_n(S) = \\frac{B_n(0)}{B_n(S)}$$
+            </div>
+            <div style="font-size: 12.5px; color: var(--muted); margin-bottom: 12px;">
+              <em>Formül Açıklaması:</em> $\\tau(\\omega)$ grup gecikmesidir; tüm frekans bileşenleri devreden aynı gecikme süresiyle geçtiğinde çıkış darbesi bozulmaz. $B_n(S)$, $n$. derece ters Bessel polinomudur: $B_1(S)=S+1$, $B_2(S)=S^2+3S+3$, $B_3(S)=S^3+6S^2+15S+15$ ve genel özyineleme $B_n(S) = (2n-1)B_{n-1}(S) + S^2 B_{n-2}(S)$ şeklindedir.
+            </div>
+            <div class="theory-card" style="border-left: 4px solid #10b981;">
+              <h4>🎯 Sınav ve Tasarım İpucu: Ne Zaman Bessel Seçilir?</h4>
+              <p style="margin-bottom: 0;">Bessel filtresi <strong>en yumuşak geçiş bandına</strong> sahiptir (aynı zayıflama için en yüksek derece $N$ gerekir); ancak birim basamak yanıtında neredeyse <strong>sıfır aşım (&lt; %1 overshoot)</strong> üretir. İnteraktif Tasarımcı'da <strong>Bessel</strong> seçeneğini tıklayarak Basamak Yanıtı (Step) grafiğinin Butterworth ve Chebyshev'e göre ne kadar pürüzsüz olduğunu canlı görebilirsiniz.</p>
+            </div>
+          `
+        },
+        {
           id: 'ch2-6',
           title: '2.6 Yaklaşım Yöntemlerinin Kapsamlı Karşılaştırması & Seçim Rehberi',
           content: `
@@ -678,6 +775,15 @@ const BookContent = (() => {
                     <td>Zayıf (Yüksek Gecikme Bozulması)</td>
                     <td>Yüksek (Belirgin Çınlama)</td>
                     <td>Yüksek (Hassas Direnç/Kapasite)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bessel (Thomson)</strong></td>
+                    <td>Maksimum Düz Gecikme</td>
+                    <td>Monotonik (En Yumuşak)</td>
+                    <td>En Yavaş</td>
+                    <td>Mükemmel (Sabit Grup Gecikmesi)</td>
+                    <td>En Düşük (&lt; %1, Çınlamasız)</td>
+                    <td>En Düşük (Çok Kararlı)</td>
                   </tr>
                 </tbody>
               </table>
@@ -997,6 +1103,47 @@ const BookContent = (() => {
                   </tr>
                 </tbody>
               </table>
+            </div>
+          `
+        },
+        {
+          id: 'ch3-7b',
+          title: '3.7.1 Sınav Tipi Adım Adım Çözümlü Frekans Dönüşümü Örnekleri',
+          content: `
+            <p>Sınavda bir normalize prototip $H_{\\text{LP}}(S)$ verildiğinde gerçek yüksek geçiren (HP) veya bant geçiren (BP) transfer fonksiyonuna nasıl geçildiğini iki eksiksiz örnekle görelim:</p>
+
+            <div class="theory-card" style="border-left: 4px solid #ef4444; margin-bottom: 14px;">
+              <h4>📝 Çözümlü Örnek A (LP → HP): 2. Derece Butterworth Yüksek Geçiren Dönüşümü</h4>
+              <p><strong>Soru:</strong> 2. derece normalize Butterworth prototipi $H_{\\text{LP}}(S) = \\frac{1}{S^2 + \\sqrt{2}S + 1}$ fonksiyonunu $\\omega_p = 1000\\text{ rad/s}$ kesim frekanslı Yüksek Geçiren (HP) filtreye dönüştürünüz.</p>
+              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                  <strong>Adım 1 — Dönüşüm İkamesi ($S \\leftarrow \\omega_p / s$):</strong>
+                  <div class="math-block">$$H_{\\text{HP}}(s) = \\left. H_{\\text{LP}}(S) \\right|_{S = \\frac{1000}{s}} = \\frac{1}{\\left(\\frac{1000}{s}\\right)^2 + \\sqrt{2}\\left(\\frac{1000}{s}\\right) + 1}$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> LP→HP dönüşümü frekans eksenini ters çevirir: $S=0$ (DC) noktası $s=\\infty$ (yüksek frekans) olur, $S=\\infty$ ise $s=0$ noktasına taşınır.</div>
+                </div>
+                <div>
+                  <strong>Adım 2 — Pay ve Paydayı $s^2$ ile Çarpıp Standart Biquad Formuna Getirme:</strong>
+                  <div class="math-block">$$H_{\\text{HP}}(s) = \\frac{s^2}{s^2 + 1000\\sqrt{2}\\,s + 1000^2} = \\frac{s^2}{s^2 + 1414.2\\,s + 10^6}$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> Paydaki $s^2$ terimi orijinde çift katlı sıfır oluşturur ($s=0$'da kazanç $0$ olur → DC bloke edilir), yüksek frekansta ($s\\to\\infty$) kazanç $s^2/s^2 = 1$ ($0\\text{ dB}$) olur.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="theory-card" style="border-left: 4px solid #10b981;">
+              <h4>📝 Çözümlü Örnek B (LP → BP): 1. Derece Prototipten 2. Derece Bant Geçiren Dönüşümü</h4>
+              <p><strong>Soru:</strong> 1. derece normalize prototip $H_{\\text{LP}}(S) = \\frac{1}{S + 1}$ fonksiyonunu merkez açısal frekansı $\\omega_0 = 2000\\text{ rad/s}$ ve bant genişliği $B = 400\\text{ rad/s}$ ($Q = \\omega_0/B = 5$) olan Bant Geçiren (BP) filtreye dönüştürünüz.</p>
+              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                  <strong>Adım 1 — Bant Geçiren İkamesi ($S \\leftarrow \\frac{s^2 + \\omega_0^2}{B s}$):</strong>
+                  <div class="math-block">$$H_{\\text{BP}}(s) = \\frac{1}{\\frac{s^2 + 2000^2}{400\\,s} + 1}$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Neden?</em> LP→BP dönüşümü her $1$. derece prototip faktörünü $2$. dereceye çıkarır (bu yüzden $N$. derece prototip toplamda $2N$. derece BP filtre üretir).</div>
+                </div>
+                <div>
+                  <strong>Adım 2 — Pay ve Paydayı $B s = 400 s$ ile Çarpıp Düzenleme:</strong>
+                  <div class="math-block">$$H_{\\text{BP}}(s) = \\frac{400\\,s}{s^2 + 400\\,s + 4\\times 10^6}$$</div>
+                  <div style="font-size: 12.5px; color: var(--muted);"><em>Doğrulama:</em> $s = j\\omega_0 = j2000$ koyduğumuzda $s^2 + 4\\times 10^6 = 0$ olur ve $|H_{\\text{BP}}(j2000)| = |\\frac{400\\cdot j2000}{400\\cdot j2000}| = 1$ ($0\\text{ dB}$ maksimum iletim) elde edilir.</div>
+                </div>
+              </div>
             </div>
           `
         },

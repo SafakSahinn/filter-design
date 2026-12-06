@@ -2037,6 +2037,26 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     });
 
+    // Chapter-to-chapter navigation footer
+    const chOrder = ['ch1', 'ch2', 'ch3', 'ch4'];
+    const curIdx = chOrder.indexOf(ch.id);
+    const prevCh = curIdx > 0 ? BookContent.chapters.find(c => c.id === chOrder[curIdx - 1]) : null;
+    const nextCh = curIdx >= 0 && curIdx < chOrder.length - 1 ? BookContent.chapters.find(c => c.id === chOrder[curIdx + 1]) : null;
+
+    html += `
+      <div class="chapter-footer-nav">
+        <div>
+          ${prevCh ? `<button type="button" class="btn btn-sm" onclick="window.location.hash='#/${prevCh.id}'">← ${prevCh.badge}</button>` : ''}
+        </div>
+        <button type="button" class="btn btn-sm" onclick="window.location.hash='#/designer'" style="color: var(--accent); border-color: rgba(61,90,254,0.3); background: rgba(61,90,254,0.06); font-weight: 600;">
+          ⚡ İnteraktif Tasarımcıda Dene
+        </button>
+        <div>
+          ${nextCh ? `<button type="button" class="btn btn-sm btn-primary" onclick="window.location.hash='#/${nextCh.id}'">${nextCh.badge} →</button>` : `<button type="button" class="btn btn-sm btn-primary" onclick="window.location.hash='#/circuit'">🔌 Devre Şematiğine Geç →</button>`}
+        </div>
+      </div>
+    `;
+
     els.theoryBody.innerHTML = html;
 
     // Populate chapter examples if available
