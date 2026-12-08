@@ -2027,11 +2027,126 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Study Reader State & Helpers (Persisted in localStorage)
+  const STUDY_FONT_MAP = { sm: '14px', md: '15.5px', lg: '17px' };
+  let theoryStudyMode = 'full'; // 'full' | 'formulas' | 'examples'
+  let theoryFontKey = (() => {
+    try {
+      const saved = localStorage.getItem('fds_theory_font_size');
+      return STUDY_FONT_MAP[saved] ? saved : 'md';
+    } catch (e) {
+      return 'md';
+    }
+  })();
+  let studiedSections = (() => {
+    try {
+      const raw = localStorage.getItem('fds_studied_sections');
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) {
+      return new Set();
+    }
+  })();
+  let theoryScrollBound = false;
+
+  function saveStudiedSections() {
+    try {
+      localStorage.setItem('fds_studied_sections', JSON.stringify([...studiedSections]));
+    } catch (e) {}
+  }
+
+  function saveTheoryFont(key) {
+    theoryFontKey = STUDY_FONT_MAP[key] ? key : 'md';
+    try {
+      localStorage.setItem('fds_theory_font_size', theoryFontKey);
+    } catch (e) {}
+  }
+
+  function splitSectionTitle(rawTitle) {
+    const m = rawTitle.match(/^(\d+\.\d+(?:\.\d+)?)\s+(.*)$/);
+    if (m) return { num: m[1], text: m[2] };
+    return { num: 'Örnek', text: rawTitle };
+  }
+
+  function isExampleOrExamSection(sec) {
+    return sec.id.includes('examples')
+      || sec.id === 'ch1-4'
+      || sec.id === 'ch3-7b'
+      || sec.id === 'ch4-7'
+      || /Örnek|Sınav|KCL Analizi/i.test(sec.title);
+  }
+
+  function estimateChapterMinutes(ch) {
+    const plain = ch.sections
+      .map(s => s.content.replace(/<svg[\s\S]*?<\/svg>/gi, ' ').replace(/<[^>]+>/g, ' '))
+      .join(' ');
+    const words = plain.trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(3, Math.round(words / 170));
+  }
+
+  function updateTheoryProgressUI(ch) {
+    const total = ch.sections.length;
+    const doneCount = ch.sections.filter(s => studiedSections.has(s.id)).length;
+    const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+    const fillEl = document.getElementById('theoryProgressFill');
+    const labelEl = document.getElementById('theoryProgressLabel');
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (labelEl) labelEl.textContent = `${doneCount}/${total} konu çalışıldı (%${pct})`;
+
+    // Update chapter tab badges
+    BookContent.chapters.forEach(c => {
+      const badge = document.querySelector(`.theory-ch-tab[data-ch-tab="${c.id}"] .theory-ch-tab-count`);
+      if (!badge) return;
+      const cDone = c.sections.filter(s => studiedSections.has(s.id)).length;
+      const cTot = c.sections.length;
+      badge.textContent = cDone === cTot && cTot > 0 ? '✓' : `${cDone}/${cTot}`;
+      badge.classList.toggle('all-done', cDone === cTot && cTot > 0);
+    });
+  }
+
+  function bindTheoryScrollSpy() {
+    if (theoryScrollBound) return;
+    const contentArea = document.querySelector('.content-area');
+    if (!contentArea) return;
+    theoryScrollBound = true;
+
+    contentArea.addEventListener('scroll', () => {
+      const theoryView = document.getElementById('view-theory');
+      const scrollTopBtn = document.getElementById('theoryScrollTopBtn');
+      const isTheoryActive = theoryView && theoryView.classList.contains('active');
+
+      if (scrollTopBtn) {
+        scrollTopBtn.classList.toggle('visible', Boolean(isTheoryActive && contentArea.scrollTop > 380));
+      }
+      if (!isTheoryActive) return;
+
+      const sections = els.theoryBody ? Array.from(els.theoryBody.querySelectorAll('.theory-section[data-sec-id]')) : [];
+      if (sections.length === 0) return;
+
+      const containerTop = contentArea.getBoundingClientRect().top;
+      let activeId = sections[0].getAttribute('data-sec-id');
+      for (const secEl of sections) {
+        const rect = secEl.getBoundingClientRect();
+        if (rect.top - containerTop <= 130) {
+          activeId = secEl.getAttribute('data-sec-id');
+        } else {
+          break;
+        }
+      }
+
+      els.theoryBody.querySelectorAll('.theory-toc-link[data-toc-target]').forEach(link => {
+        link.classList.toggle('active', link.getAttribute('data-toc-target') === activeId);
+      });
+    }, { passive: true });
+  }
+
   function renderChapterContent(chId) {
     if (!els.theoryBody) return;
     const ch = BookContent.chapters.find(c => c.id === chId) || BookContent.chapters[0];
+    state.currentChapter = ch.id;
 
-    // Sync chapter navigation pills
+    // Sync chapter navigation pills if present
     if (els.chapterPills) {
       els.chapterPills.querySelectorAll('.chapter-pill').forEach(btn => {
         if (btn.getAttribute('data-ch') === ch.id) btn.classList.add('active');
@@ -2039,20 +2154,72 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    let html = `
-      <div class="theory-header" style="margin-bottom: 22px;">
-        <span class="stage-badge">${ch.badge}</span>
-        <h2 style="font-size: 22px; font-weight: 700; margin: 8px 0 4px; color: var(--text-h);">${ch.title}</h2>
-        <p style="color: var(--muted); font-size: 13.5px;">${ch.summary}</p>
-      </div>
-    `;
+    const totalSec = ch.sections.length;
+    const doneSec = ch.sections.filter(s => studiedSections.has(s.id)).length;
+    const pct = totalSec > 0 ? Math.round((doneSec / totalSec) * 100) : 0;
+    const estMin = estimateChapterMinutes(ch);
 
+    // Chapter quick switcher tabs
+    let chTabsHtml = '<div class="theory-chapter-tabs" role="tablist" aria-label="Bölümler">';
+    BookContent.chapters.forEach(c => {
+      const cDone = c.sections.filter(s => studiedSections.has(s.id)).length;
+      const cTot = c.sections.length;
+      const allDone = cDone === cTot && cTot > 0;
+      chTabsHtml += `
+        <button type="button" class="theory-ch-tab ${c.id === ch.id ? 'active' : ''}" data-ch-tab="${c.id}">
+          <span>${c.badge}</span>
+          <span class="theory-ch-tab-count ${allDone ? 'all-done' : ''}">${allDone ? '✓' : `${cDone}/${cTot}`}</span>
+        </button>
+      `;
+    });
+    chTabsHtml += '</div>';
+
+    // TOC items HTML (shared for desktop sticky aside & mobile details)
+    const buildTocItems = () => ch.sections.map((sec, idx) => {
+      const parsed = splitSectionTitle(sec.title);
+      const isDone = studiedSections.has(sec.id);
+      const shortText = parsed.text.length > 46 ? parsed.text.slice(0, 45) + '…' : parsed.text;
+      return `
+        <button type="button" class="theory-toc-link ${idx === 0 ? 'active' : ''} ${isDone ? 'studied' : ''}" data-toc-target="${sec.id}">
+          <span class="theory-toc-check">${isDone ? '✓' : '○'}</span>
+          <span><strong>${parsed.num}</strong> ${shortText}</span>
+        </button>
+      `;
+    }).join('');
+
+    const modeBannerHtml = theoryStudyMode === 'formulas'
+      ? `<div class="theory-mode-banner">
+           <span><strong>📐 Formül & Sınav Özeti Modu:</strong> Formül kutuları, tablolar ve püf noktaları öne çıkarıldı; uzun açıklamalar kısaltıldı.</span>
+           <button type="button" class="btn btn-sm" data-set-study-mode="full">📖 Tam Metne Dön</button>
+         </div>`
+      : (theoryStudyMode === 'examples'
+        ? `<div class="theory-mode-banner">
+             <span><strong>📝 Çözümlü Örnekler & Sınav Modu:</strong> Örnek ve sınav bölümleri açık, diğer konu bölümleri daraltıldı (başlığa tıklayarak açabilirsiniz).</span>
+             <button type="button" class="btn btn-sm" data-set-study-mode="full">📖 Tümünü Göster</button>
+           </div>`
+        : '');
+
+    let sectionsHtml = '';
     ch.sections.forEach(sec => {
-      html += `
-        <div class="theory-section card">
-          <h3 style="font-size: 16px; font-weight: 700; color: var(--text-h); margin-bottom: 12px;">${sec.title}</h3>
-          <div>${sec.content}</div>
-        </div>
+      const parsed = splitSectionTitle(sec.title);
+      const isDone = studiedSections.has(sec.id);
+      const shouldCollapse = theoryStudyMode === 'examples' && !isExampleOrExamSection(sec);
+      sectionsHtml += `
+        <article class="theory-section card ${isDone ? 'is-studied' : ''} ${shouldCollapse ? 'is-collapsed' : ''}" id="sec-${sec.id}" data-sec-id="${sec.id}">
+          <div class="theory-section-head" data-toggle-section="${sec.id}">
+            <div class="theory-section-title-wrap">
+              <span class="theory-sec-num">${parsed.num}</span>
+              <h3>${parsed.text}</h3>
+            </div>
+            <div class="theory-section-actions">
+              <button type="button" class="theory-done-btn ${isDone ? 'active' : ''}" data-mark-studied="${sec.id}" title="Bu konuyu çalışıldı olarak işaretle">
+                ${isDone ? '✓ Çalıştım' : '○ Çalıştım'}
+              </button>
+              <button type="button" class="theory-collapse-btn" data-collapse-btn="${sec.id}" aria-label="Bölümü aç/daralt" title="Bölümü daralt / genişlet">▾</button>
+            </div>
+          </div>
+          <div class="theory-body-content">${sec.content}</div>
+        </article>
       `;
     });
 
@@ -2062,25 +2229,260 @@ document.addEventListener('DOMContentLoaded', () => {
     const prevCh = curIdx > 0 ? BookContent.chapters.find(c => c.id === chOrder[curIdx - 1]) : null;
     const nextCh = curIdx >= 0 && curIdx < chOrder.length - 1 ? BookContent.chapters.find(c => c.id === chOrder[curIdx + 1]) : null;
 
-    html += `
+    const footerHtml = `
       <div class="chapter-footer-nav">
         <div>
           ${prevCh ? `<button type="button" class="btn btn-sm" onclick="window.location.hash='#/${prevCh.id}'">← ${prevCh.badge}</button>` : ''}
         </div>
-        <button type="button" class="btn btn-sm" onclick="window.location.hash='#/designer'" style="color: var(--accent); border-color: rgba(61,90,254,0.3); background: rgba(61,90,254,0.06); font-weight: 600;">
-          ⚡ İnteraktif Tasarımcıda Dene
-        </button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-sm" id="theoryFooterQuizBtn" style="color: #7c3aed; border-color: rgba(124,58,237,0.3); background: rgba(124,58,237,0.06); font-weight: 600;">
+            🎓 Kendini Test Et (Quiz)
+          </button>
+          <button type="button" class="btn btn-sm" onclick="window.location.hash='#/designer'" style="color: var(--accent); border-color: rgba(61,90,254,0.3); background: rgba(61,90,254,0.06); font-weight: 600;">
+            ⚡ İnteraktif Tasarımcıda Dene
+          </button>
+        </div>
         <div>
           ${nextCh ? `<button type="button" class="btn btn-sm btn-primary" onclick="window.location.hash='#/${nextCh.id}'">${nextCh.badge} →</button>` : `<button type="button" class="btn btn-sm btn-primary" onclick="window.location.hash='#/circuit'">🔌 Devre Şematiğine Geç →</button>`}
         </div>
       </div>
     `;
 
-    els.theoryBody.innerHTML = html;
+    const modeClass = theoryStudyMode === 'formulas' ? 'theory-mode-formulas' : (theoryStudyMode === 'examples' ? 'theory-mode-examples' : '');
+
+    els.theoryBody.style.setProperty('--theory-font-size', STUDY_FONT_MAP[theoryFontKey] || '15.5px');
+    els.theoryBody.innerHTML = `
+      <div class="theory-reader-root ${modeClass}">
+        ${chTabsHtml}
+
+        <div class="theory-hero">
+          <div class="theory-hero-top">
+            <span class="stage-badge">${ch.badge}</span>
+            <div class="theory-hero-meta">
+              <span>⏱️ ~${estMin} dk okuma</span>
+              <span>•</span>
+              <span>📑 ${totalSec} alt konu</span>
+            </div>
+          </div>
+          <h2>${ch.title}</h2>
+          ${ch.sub ? `<div class="theory-hero-sub">${ch.sub}</div>` : ''}
+          <p class="theory-hero-summary">${ch.summary}</p>
+          <div class="theory-progress-wrap">
+            <div class="theory-progress-track">
+              <div class="theory-progress-fill" id="theoryProgressFill" style="width: ${pct}%;"></div>
+            </div>
+            <span class="theory-progress-label" id="theoryProgressLabel">${doneSec}/${totalSec} konu çalışıldı (%${pct})</span>
+          </div>
+        </div>
+
+        <div class="theory-study-bar">
+          <div class="theory-study-group" role="group" aria-label="Çalışma Modu">
+            <button type="button" class="theory-mode-btn ${theoryStudyMode === 'full' ? 'active' : ''}" data-set-study-mode="full">📖 Tam Metin</button>
+            <button type="button" class="theory-mode-btn ${theoryStudyMode === 'formulas' ? 'active' : ''}" data-set-study-mode="formulas">📐 Formül & Özet</button>
+            <button type="button" class="theory-mode-btn ${theoryStudyMode === 'examples' ? 'active' : ''}" data-set-study-mode="examples">📝 Çözümlü Örnekler</button>
+          </div>
+          <div class="theory-study-group">
+            <div class="theory-font-group" title="Okuma yazı boyutu">
+              <button type="button" class="theory-font-btn ${theoryFontKey === 'sm' ? 'active' : ''}" data-set-font="sm">A-</button>
+              <button type="button" class="theory-font-btn ${theoryFontKey === 'md' ? 'active' : ''}" data-set-font="md">A</button>
+              <button type="button" class="theory-font-btn ${theoryFontKey === 'lg' ? 'active' : ''}" data-set-font="lg">A+</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="theoryToggleAllBtn" title="Tüm alt konuları aç veya daralt">↕ Tümünü Daralt</button>
+            <button type="button" class="btn btn-sm" id="theoryHeaderQuizBtn" style="color: #7c3aed; border-color: rgba(124,58,237,0.3); font-weight: 600;">🎓 Quiz</button>
+          </div>
+        </div>
+
+        <details class="theory-toc-mobile">
+          <summary>
+            <span>📑 Bölüm İçindekiler (${totalSec} konu)</span>
+            <span style="font-size: 12px; color: var(--muted);">Aç / Kapat ▾</span>
+          </summary>
+          <div class="theory-toc-list" style="margin-top: 8px;">
+            ${buildTocItems()}
+          </div>
+        </details>
+
+        ${modeBannerHtml}
+
+        <div class="theory-layout">
+          <div class="theory-main">
+            ${sectionsHtml}
+            ${footerHtml}
+          </div>
+
+          <aside class="theory-toc-aside" aria-label="Bölüm İçindekiler">
+            <div class="theory-toc-title">
+              <span>İçindekiler</span>
+              <span>Bölüm ${ch.num}</span>
+            </div>
+            <div class="theory-toc-list">
+              ${buildTocItems()}
+            </div>
+            <div class="theory-toc-footer">
+              <button type="button" class="btn btn-sm" id="theoryTocQuizBtn" style="width: 100%; justify-content: center; color: #7c3aed; border-color: rgba(124,58,237,0.3); font-weight: 600;">
+                🎓 Sınav Simülatörü
+              </button>
+              <button type="button" class="btn btn-sm" id="theoryTocTopBtn" style="width: 100%; justify-content: center;">
+                ↑ Bölüm Başına Dön
+              </button>
+            </div>
+          </aside>
+        </div>
+
+        <button type="button" class="theory-scroll-top" id="theoryScrollTopBtn" title="Bölüm başına çık">↑ Yukarı</button>
+      </div>
+    `;
+
+    // Wire Chapter Switcher Tabs
+    els.theoryBody.querySelectorAll('[data-ch-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-ch-tab');
+        if (target && target !== ch.id) {
+          window.location.hash = '#/' + target;
+        }
+      });
+    });
+
+    // Wire Study Mode Switcher
+    els.theoryBody.querySelectorAll('[data-set-study-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-set-study-mode');
+        if (mode && mode !== theoryStudyMode) {
+          theoryStudyMode = mode;
+          renderChapterContent(ch.id);
+        }
+      });
+    });
+
+    // Wire Font Size Controls
+    els.theoryBody.querySelectorAll('[data-set-font]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-set-font');
+        saveTheoryFont(key);
+        els.theoryBody.style.setProperty('--theory-font-size', STUDY_FONT_MAP[theoryFontKey]);
+        els.theoryBody.querySelectorAll('[data-set-font]').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-set-font') === theoryFontKey);
+        });
+      });
+    });
+
+    // Wire Mark-as-Studied Buttons
+    els.theoryBody.querySelectorAll('[data-mark-studied]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const secId = btn.getAttribute('data-mark-studied');
+        const isNowDone = !studiedSections.has(secId);
+        if (isNowDone) studiedSections.add(secId);
+        else studiedSections.delete(secId);
+        saveStudiedSections();
+
+        btn.classList.toggle('active', isNowDone);
+        btn.textContent = isNowDone ? '✓ Çalıştım' : '○ Çalıştım';
+
+        const card = document.getElementById(`sec-${secId}`);
+        if (card) card.classList.toggle('is-studied', isNowDone);
+
+        els.theoryBody.querySelectorAll(`.theory-toc-link[data-toc-target="${secId}"]`).forEach(link => {
+          link.classList.toggle('studied', isNowDone);
+          const chk = link.querySelector('.theory-toc-check');
+          if (chk) chk.textContent = isNowDone ? '✓' : '○';
+        });
+
+        updateTheoryProgressUI(ch);
+      });
+    });
+
+    // Wire Section Collapse / Expand
+    const syncToggleAllLabel = () => {
+      const toggleAllBtn = document.getElementById('theoryToggleAllBtn');
+      if (!toggleAllBtn) return;
+      const cards = Array.from(els.theoryBody.querySelectorAll('.theory-section'));
+      const allCollapsed = cards.length > 0 && cards.every(c => c.classList.contains('is-collapsed'));
+      toggleAllBtn.textContent = allCollapsed ? '↕ Tümünü Aç' : '↕ Tümünü Daralt';
+    };
+
+    els.theoryBody.querySelectorAll('[data-toggle-section]').forEach(head => {
+      head.addEventListener('click', (e) => {
+        if (e.target.closest('[data-mark-studied]')) return;
+        const secId = head.getAttribute('data-toggle-section');
+        const card = document.getElementById(`sec-${secId}`);
+        if (card) {
+          card.classList.toggle('is-collapsed');
+          syncToggleAllLabel();
+        }
+      });
+    });
+
+    const toggleAllBtn = document.getElementById('theoryToggleAllBtn');
+    if (toggleAllBtn) {
+      syncToggleAllLabel();
+      toggleAllBtn.addEventListener('click', () => {
+        const cards = Array.from(els.theoryBody.querySelectorAll('.theory-section'));
+        const allCollapsed = cards.every(c => c.classList.contains('is-collapsed'));
+        cards.forEach(c => c.classList.toggle('is-collapsed', !allCollapsed));
+        syncToggleAllLabel();
+      });
+    }
+
+    // Wire TOC Smooth Scroll Jump
+    els.theoryBody.querySelectorAll('[data-toc-target]').forEach(link => {
+      link.addEventListener('click', () => {
+        const secId = link.getAttribute('data-toc-target');
+        const target = document.getElementById(`sec-${secId}`);
+        const contentArea = document.querySelector('.content-area');
+        if (!target || !contentArea) return;
+
+        // Expand section if collapsed so student sees it immediately
+        target.classList.remove('is-collapsed');
+        syncToggleAllLabel();
+
+        const mobileDetails = link.closest('.theory-toc-mobile');
+        if (mobileDetails) mobileDetails.open = false;
+
+        const targetOffset = target.getBoundingClientRect().top - contentArea.getBoundingClientRect().top + contentArea.scrollTop - 14;
+        contentArea.scrollTo({ top: Math.max(0, targetOffset), behavior: 'smooth' });
+      });
+    });
+
+    // Wire Back-to-Top & Quiz Buttons
+    const scrollToTopAction = () => {
+      const contentArea = document.querySelector('.content-area');
+      if (contentArea) contentArea.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const tocTopBtn = document.getElementById('theoryTocTopBtn');
+    if (tocTopBtn) tocTopBtn.addEventListener('click', scrollToTopAction);
+    const floatTopBtn = document.getElementById('theoryScrollTopBtn');
+    if (floatTopBtn) floatTopBtn.addEventListener('click', scrollToTopAction);
+
+    const openQuizAction = () => {
+      if (window.QuizModal && typeof window.QuizModal.open === 'function') {
+        window.QuizModal.open();
+      }
+    };
+    ['theoryHeaderQuizBtn', 'theoryTocQuizBtn', 'theoryFooterQuizBtn'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', openQuizAction);
+    });
+
+    bindTheoryScrollSpy();
 
     // Populate chapter examples if available
     const chNumMap = { ch2: 2, ch3: 3, ch4: 4 };
     const chNum = chNumMap[ch.id];
+    const approxLabels = {
+      butterworth: 'Butterworth',
+      chebyshev: 'Chebyshev I',
+      inv_chebyshev: 'Ters Chebyshev',
+      elliptic: 'Eliptik (Cauer)',
+      bessel: 'Bessel'
+    };
+    const typeLabels = {
+      lowpass: 'Alçak Geçiren',
+      highpass: 'Yüksek Geçiren',
+      bandpass: 'Bant Geçiren',
+      bandstop: 'Bant Söndüren'
+    };
+
     if (chNum && typeof BookExamples !== 'undefined') {
       const container = document.getElementById(`${ch.id}ExamplesContainer`);
       if (container) {
@@ -2089,42 +2491,42 @@ document.addEventListener('DOMContentLoaded', () => {
         chExamples.forEach(ex => {
           const isBand = ex.type === 'bandpass' || ex.type === 'bandstop';
           const freqStr = isBand
-            ? `Pass: [${ex.fpass}, ${ex.fpass2}] ${ex.unit} | Stop: [${ex.fstop}, ${ex.fstop2}] ${ex.unit}`
-            : `Pass: ${ex.fpass} ${ex.unit} | Stop: ${ex.fstop} ${ex.unit}`;
+            ? `Geçirme: [${ex.fpass}, ${ex.fpass2}] ${ex.unit} • Durdurma: [${ex.fstop}, ${ex.fstop2}] ${ex.unit}`
+            : `Geçirme: ${ex.fpass} ${ex.unit} • Durdurma: ${ex.fstop} ${ex.unit}`;
 
           // Conversion note for 2*pi*f
           let convNote = '';
           if (ex.unit === 'Hz') {
             const w1 = (ex.fpass * 2 * Math.PI).toFixed(1);
-            convNote = `2πf Dönüşümü: ω = 2π · ${ex.fpass} = ${w1} rad/s`;
+            convNote = `ω_p = 2π · ${ex.fpass} = ${w1} rad/s`;
           } else {
             const f1 = (ex.fpass / (2 * Math.PI)).toFixed(2);
-            convNote = `Frekans Dönüşümü: f = ${ex.fpass} / 2π = ${f1} Hz`;
+            convNote = `f_p = ${ex.fpass} / 2π = ${f1} Hz`;
           }
 
           let actionButtons = '';
           if (chNum === 4) {
             actionButtons = `
-              <button class="btn btn-sm btn-outline" data-circuit-open-ex="${ex.id}" style="width: 100%; justify-content: center; font-weight: 600; color: #3d5afe; border-color: rgba(61,90,254,0.3); background: #fafaf9; margin-bottom: 6px;">
+              <button class="btn btn-sm btn-outline" data-circuit-open-ex="${ex.id}" style="width: 100%; justify-content: center; font-weight: 600; color: #3d5afe; border-color: rgba(61,90,254,0.3); background: #ffffff; margin-bottom: 6px;">
                 🔍 Adım Adım Sınav Çözümü & Devre İspatı
               </button>
               <button class="btn btn-sm btn-primary" data-theory-load="${ex.id}" style="width: 100%; justify-content: center;">
-                ⚡ Bu Örneği Tasarımcıda Aç ve Hesapla
+                ⚡ Tasarımcıda Aç ve Hesapla
               </button>
             `;
           } else if (chNum === 3) {
             actionButtons = `
-              <button class="btn btn-sm btn-outline" data-transform-open-type="${ex.type}" style="width: 100%; justify-content: center; font-weight: 600; color: #10b981; border-color: rgba(16,185,129,0.3); background: #fafaf9; margin-bottom: 6px;">
+              <button class="btn btn-sm btn-outline" data-transform-open-type="${ex.type}" style="width: 100%; justify-content: center; font-weight: 600; color: #10b981; border-color: rgba(16,185,129,0.3); background: #ffffff; margin-bottom: 6px;">
                 📖 Dönüşüm Formülleri & Algoritma
               </button>
               <button class="btn btn-sm btn-primary" data-theory-load="${ex.id}" style="width: 100%; justify-content: center;">
-                ⚡ Bu Örneği Tasarımcıda Aç ve Hesapla
+                ⚡ Tasarımcıda Aç ve Hesapla
               </button>
             `;
           } else {
             actionButtons = `
               <button class="btn btn-sm btn-primary" data-theory-load="${ex.id}" style="width: 100%; justify-content: center;">
-                ⚡ Bu Örneği Tasarımcıda Aç ve Hesapla
+                ⚡ Tasarımcıda Aç ve Hesapla
               </button>
             `;
           }
@@ -2132,17 +2534,21 @@ document.addEventListener('DOMContentLoaded', () => {
           exHtml += `
             <div class="theory-card" style="display: flex; flex-direction: column; justify-content: space-between;">
               <div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                  <strong style="color: var(--text-h); font-size: 13.5px;">Örnek ${ex.number}: ${ex.title}</strong>
-                  <span class="example-badge">s.${ex.page}</span>
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px;">
+                  <strong style="color: var(--text-h); font-size: 14px; line-height: 1.35;">Örnek ${ex.number}: ${ex.title}</strong>
+                  <span class="example-badge" style="flex-shrink: 0;">s.${ex.page}</span>
                 </div>
-                <div style="font-size: 11.5px; font-family: var(--font-mono); color: var(--muted); margin-bottom: 6px;">
-                  ${ex.approx.toUpperCase()} | ${ex.type.toUpperCase()} | N=${ex.order} | ${freqStr}
+                <div class="book-ex-tags">
+                  <span class="book-ex-pill accent">${approxLabels[ex.approx] || ex.approx}</span>
+                  <span class="book-ex-pill">${typeLabels[ex.type] || ex.type}</span>
+                  <span class="book-ex-pill ok">N = ${ex.order}</span>
+                  <span class="book-ex-pill">a_p: ${ex.passDb} dB • a_s: ${ex.stopDb} dB</span>
                 </div>
-                <div style="font-size: 11px; color: var(--accent); font-family: var(--font-mono); margin-bottom: 6px;">
-                  ${convNote}
+                <div class="book-ex-freq">
+                  <div>${freqStr}</div>
+                  <div style="color: var(--accent); font-size: 11.5px; margin-top: 2px;">${convNote}</div>
                 </div>
-                <p style="font-size: 12px; color: var(--text); line-height: 1.4; margin-bottom: 12px;">${ex.description}</p>
+                <p style="font-size: 13.5px; color: #363532; line-height: 1.62; margin-bottom: 12px;">${ex.description}</p>
               </div>
               <div style="display: flex; flex-direction: column;">
                 ${actionButtons}

@@ -102,7 +102,7 @@ Ardından tarayıcıda açın: `http://localhost:4173`
 - **Ana Dal (Branch):** `main`
 - **Canlı Yayın (GitHub Pages):** `https://safaksahinn.github.io/filter-design/`
 - **Yayınlama Yöntemi:** `main` dalına `git push origin main` yapıldığında GitHub Pages statik dosyaları otomatik olarak yayınlar (ayrı bir CI/CD build workflow'u veya npm paketi yoktur). `gh api repos/SafakSahinn/filter-design/pages` ile **doğrulandı**: `build_type: legacy`, kaynak `main` dalı kök dizini (`/`), durum `built`, `https_enforced: true`.
-- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=12`, `filter-engine.js?v=20261208_v6`, `monte-carlo-modal.js?v=20261208_v10`, `app.js?v=20261208_v11` vb.).
+- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=13`, `filter-engine.js?v=20261208_v6`, `monte-carlo-modal.js?v=20261208_v10`, `app.js?v=20261208_v12` vb.).
 
 ---
 
@@ -139,9 +139,16 @@ Son işlevsel commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examp
 7. **Tam Jacobi Eliptik (Cauer) Prototipi & Karşılaştırma Laboratuvarı Düzeltmesi (`2026-12-08`):**
    - *Neden:* `filter-engine.js` içindeki eski sezgisel Eliptik kutup/sıfır yaklaşımı geçirme bandında `+1.18 dB`'e varan `0 dB` üstü tepe yapıyordu; ayrıca HP dönüşümünde iletim sıfırları taşınmıyordu ve Karşılaştırma Laboratuvarı `drawComparePlot()` yalnızca LP/Hz varsayımıyla aralık belirliyordu.
    - *Çözüm:* `filter-engine.js` içinde Landen dönüşümü tabanlı tam Jacobi Eliptik (`cd`, `sn`, `asn`) prototip sentezi eklendi (tüm $N=1\dots 10$ için geçirme bandı kesin olarak $[-A_{\text{pass}}, 0]\text{ dB}$, durdurma bandı $\le -A_{\text{stop}}\text{ dB}$). Highpass dönüşümüne iletim sıfırları (`a0 = (wp/wz)^2`) ve `inv_chebyshev` için `fstop` ölçeklemesi eklendi. `app.js` içinde Eliptik biquad formül tablosu iletim sıfırlı payı gösterecek şekilde güncellendi ve `drawComparePlot()` LP/HP/BP/BS + `rad/s` + `0 dB` referans çizgisi desteğiyle sağlamlaştırıldı.
-8. **Monte Carlo HPF & Çoklu Topoloji Yayılım Düzeltmesi (`2026-12-08`):**
+8. **Monte Carlo HPF & Çoklu Topoloji Yayılım Düzeltmesi (`b202fed`):**
    - *Neden:* `monte-carlo-modal.js` kesim frekansını yalnızca soldan sağa (`mags[0] - 3 dB`) taradığı için Highpass filtrelerde hiç eşik bulamayıp `1000 Hz — 1000 Hz` (`±0.0 Hz`) gösteriyordu; ayrıca 1. derece katlarda `b2` karesini alıyor ve `highpass_1st`, `notch_lowpass`, `bandpass_2nd`, `notch_bandstop` ile `overallGain` hesaplamıyordu.
    - *Çözüm:* Tüm 1. ve 2. derece katlar için doğru bileşen pertürbasyonu ve tam transfer fonksiyonu genlik hesabı (`overallGain` dahil) eklendi. Log-lineer interpolasyonla tip-duyarlı kesim/merkez frekansı ölçümü (LP soldan sağa, HP sağdan sola, BP geometrik merkez, BS çentik minimumu) ve `rad/s` birim desteği eklendi. Tarayıcıda LP ve HP modlarında canlı doğrulandı (`0` konsol hatası, `0` KaTeX hatası).
+9. **Eğitim & Konu Anlatımı Okuma/Çalışma Deneyimi Yenilemesi (`2026-12-08`):**
+   - *Neden:* Bölüm 1–4 içerikleri tam genişlikte uzun satırlarla ve içindekiler/ilerleme takibi olmadan listeleniyordu; `.theory-card p` soluk/küçük metin olarak görünüyordu ve uzun bölümlerde konu/örnek/formül ayrımı zordu.
+   - *Çözüm:* `style.css` ve `app.js` içinde akademik çalışma okuyucusu kuruldu:
+     - Üstte 4 bölümlük ilerleme rozetli hızlı geçiş sekmeleri, tahmini okuma süresi + ilerleme çubuklu Bölüm Hero kartı.
+     - **Çalışma Çubuğu:** `📖 Tam Metin`, `📐 Formül & Özet` (formül kutularını öne çıkarır), `📝 Çözümlü Örnekler` (örnek/sınav bölümlerini odaklar), `A- / A / A+` yazı boyutu (`localStorage`), `Tümünü Daralt/Aç` ve doğrudan `🎓 Quiz` düğmesi.
+     - Masaüstünde sağda sabit (`position: sticky`) **İçindekiler + Scrollspy** paneli (dar ekranlarda açılır `<details>`), sol kolonda ideal okuma genişliği (`max-width: 840px`), `15.5px / 1.78` satır aralığı, belirgin sol vurgulu `.math-block` formül kutuları, bölüm bazlı **`✓ Çalıştım`** ilerleme işaretleme (`localStorage`), daraltılabilir alt konu kartları, Türkçe rozetli kitap örneği kartları ve yüzen `↑ Yukarı` düğmesi.
+     - Tüm 4 bölümde (`ch1`–`ch4`) canlı tarayıcı doğrulaması yapıldı (`0` konsol hatası, `0` başarısız ağ isteği, `0` `.katex-error`, viewport scroll kilidi korundu).
 
 ---
 
