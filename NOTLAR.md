@@ -68,16 +68,21 @@ Filter Design/
 Proje kökünde (`C:\Projeler\Filter Design`) yerel bir HTTP sunucusu başlatın:
 
 ```powershell
-# Python 3 ile (tercih edilen, bu projede 4173 portu kullanıldı):
+# Python 3 kurulu sistemlerde:
 cd "C:\Projeler\Filter Design"
 python -m http.server 4173
 ```
 
-Alternatif olarak Node.js varsa:
+Alternatif olarak Node.js ile (mevcut `SAFAK2` ortamında `node v24.20.0` ve `npx.cmd 11.19.0` doğrulandı):
 ```powershell
 cd "C:\Projeler\Filter Design"
-npx serve -l 4173 .
+npx.cmd serve -l 4173 .
 ```
+
+> **Ortam Notu (`SAFAK2` hesabı, 2026-12-08 doğrulaması):**
+> - Bu Windows kullanıcısında sistem genelinde Python kurulu değildir; `where.exe python` yalnızca Microsoft Store uygulama takma adına (`WindowsApps\python.exe`) işaret ettiğinden `python -m http.server 4173` hata verir (`The file cannot be accessed by the system`).
+> - PowerShell ExecutionPolicy `.ps1` betiklerini engellediği için `npx` komutu `npx.ps1` yükleme hatası verir; yerine `npx.cmd` veya doğrudan `node` kullanılmalıdır.
+> - Doğrulama sırasında 15 `.js` dosyasının tamamı `node --check` ile sözdizimi hatasız geçti ve `index.html` içindeki 21 yerel varlık Node.js ile `127.0.0.1:4173` üzerinden HTTP `200` ile sunuldu.
 
 Ardından tarayıcıda açın: `http://localhost:4173`  
 *(Önbellek sorunlarından kaçınmak için sert yenileme `Ctrl + F5` veya `?nocache=1` parametresi kullanılabilir.)*
@@ -96,14 +101,14 @@ Ardından tarayıcıda açın: `http://localhost:4173`
 - **GitHub Reposu:** `https://github.com/SafakSahinn/filter-design.git`
 - **Ana Dal (Branch):** `main`
 - **Canlı Yayın (GitHub Pages):** `https://safaksahinn.github.io/filter-design/`
-- **Yayınlama Yöntemi:** `main` dalına `git push origin main` yapıldığında GitHub Pages statik dosyaları otomatik olarak yayınlar (ayrı bir CI/CD build workflow'u veya npm paketi yoktur; GitHub Pages kaynak ayarı depo ayarlarındadır — depo web arayüzünden *doğrulanmadı*, ancak README ve push akışı doğrudan `main` kökünü kullanır).
+- **Yayınlama Yöntemi:** `main` dalına `git push origin main` yapıldığında GitHub Pages statik dosyaları otomatik olarak yayınlar (ayrı bir CI/CD build workflow'u veya npm paketi yoktur). `gh api repos/SafakSahinn/filter-design/pages` ile **doğrulandı**: `build_type: legacy`, kaynak `main` dalı kök dizini (`/`), durum `built`, `https_enforced: true`.
 - **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=12`, `app.js?v=20261206_v10` vb.).
 
 ---
 
 ## 5. Şu Ana Kadar Yapılanlar ve Önemli Kararlar
 
-Son commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examples, Bessel theory, chapter footer nav, and circuit modal tab wrapping`).
+Son işlevsel commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examples, Bessel theory, chapter footer nav, and circuit modal tab wrapping`); ardından `1c1211f` ile `NOTLAR.md` eklendi.
 
 ### Öne Çıkan Tamamlanan İşler & Tasarım Kararları
 1. **Viewport & Beyaz Sayfa Kaydırma Kilidi (`b575f19`, `f840bdf`):**
@@ -137,9 +142,10 @@ Son commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examples, Besse
 ## 6. Yarım Kalan İş: Nerede Kaldık?
 
 - **Yarım kalan kritik bir iş yoktur.** Kullanıcı son olarak tüm bölümlerin ve sadeleştirilmiş arayüzün kontrol edilip eksiksiz çalıştığını onayladı ("işlemler bitti tamam şu an").
-- **Git Çalışma Ağacı Durumu:** Bu devir dosyasının yazıldığı oturumda proje klasörü eski yoldan (`C:\Users\safak\Desktop\Filter Design`) yeni yola (`C:\Projeler\Filter Design`) taşındığı için terminal (`run_command`) eski çalışma dizini nedeniyle çalıştırılamadı. Dolayısıyla:
-  - `git status` çıktısı bu oturumda **doğrulanmadı** (son bilinen commit `3a950fb` sonrası bu oturumda `NOTLAR.md` dışında hiçbir dosya değiştirilmedi).
-  - `NOTLAR.md` dosyası oluşturuldu ancak henüz commitlenip pushlanmadı — kullanıcının veya yeni agent'ın `C:\Projeler\Filter Design` içinde yalnızca `NOTLAR.md`'yi commitleyip pushlaması gerekir.
+- **Devir ve Git Çalışma Ağacı Durumu (`2026-12-08` doğrulandı):**
+  - `C:\Projeler\Filter Design` dizininde `git status` temiz (`On branch main`, `origin/main` ile güncel, commitlenmemiş başka değişiklik yok).
+  - Yerel repoda özel `user.email` tanımlı değil; genel git kimliği ve `origin` (`https://github.com/SafakSahinn/filter-design.git`) doğrulandı.
+  - `NOTLAR.md` içindeki doğrulanmamış GitHub Pages ve git/ortam bilgileri kontrol edilip güncellendi.
 
 ---
 
@@ -147,15 +153,14 @@ Son commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examples, Besse
 
 Kullanıcı yeni bir özellik isterse ele alınabilecek, önceki tarayıcı denetiminde gözlemlenmiş **opsiyonel iyileştirme fırsatları**:
 
-1. **Yüksek Öncelik (Devir Sonrası İlk İş):** `C:\Projeler\Filter Design` dizininde `git status` kontrol edip yalnızca `NOTLAR.md` dosyasını `main` dalına commitlemek ve pushlamak.
-2. **Orta Öncelik — Devre Şematiği SVG İnce Ayarları (`circuit-engine.js`):**
+1. **Orta Öncelik — Devre Şematiği SVG İnce Ayarları (`circuit-engine.js`):**
    - Twin-T Aktif Çentik SVG'sinde `2C` ve `R/2` etiketlerinin sol dikey köprü teliyle hafif yakınlaşmasını iyileştirmek.
    - Sallen-Key BP ve Twin-T op-amp sembollerinde eviren (`-`) pin işaretini ve `R_A` yanındaki toprak sembolünün yönünü netleştirmek.
-3. **Orta Öncelik — Karşılaştırma Laboratuvarı Eliptik Eğrisi (`filter-engine.js` / `plotter.js`):**
+2. **Orta Öncelik — Karşılaştırma Laboratuvarı Eliptik Eğrisi (`filter-engine.js` / `plotter.js`):**
    - `Karşılaştırma Laboratuvarı` grafiğinde Eliptik (Cauer) eğrisinin geçirme bandında hafifçe `0 dB` üzerine çıkması (`~150–300 Hz`) gözlemlendi; kazanç normalizasyonu gözden geçirilebilir.
-4. **Orta Öncelik — Monte Carlo Yüksek Geçiren (HPF) Yayılım Hesabı (`monte-carlo-modal.js`):**
+3. **Orta Öncelik — Monte Carlo Yüksek Geçiren (HPF) Yayılım Hesabı (`monte-carlo-modal.js`):**
    - Highpass modunda Monte Carlo tolerans yayılımının `1000 Hz — 1000 Hz` (`±0.0 Hz`) göstermesi incelenip HPF kesim frekansı taraması iyileştirilebilir.
-5. **Düşük Öncelik — `approx-modal.js` SVG & `README.md` Güncellemesi:**
+4. **Düşük Öncelik — `approx-modal.js` SVG & `README.md` Güncellemesi:**
    - `approx-modal.js` Butterworth $s$-düzlemi SVG'sinde `p1, p2, p3` etiket yerleşimini ayrıştırmak.
    - `README.md` içindeki dosya ağacına sonradan eklenen modülleri (`quiz-modal.js`, `monte-carlo-modal.js`, `lab-report-modal.js`, `sc-modal.js`) ve Bessel/sadeleştirilmiş arayüz özelliklerini yansıtmak.
 
