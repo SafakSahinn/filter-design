@@ -102,7 +102,7 @@ Ardından tarayıcıda açın: `http://localhost:4173`
 - **Ana Dal (Branch):** `main`
 - **Canlı Yayın (GitHub Pages):** `https://safaksahinn.github.io/filter-design/`
 - **Yayınlama Yöntemi:** `main` dalına `git push origin main` yapıldığında GitHub Pages statik dosyaları otomatik olarak yayınlar (ayrı bir CI/CD build workflow'u veya npm paketi yoktur). `gh api repos/SafakSahinn/filter-design/pages` ile **doğrulandı**: `build_type: legacy`, kaynak `main` dalı kök dizini (`/`), durum `built`, `https_enforced: true`.
-- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=12`, `app.js?v=20261206_v10` vb.).
+- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=12`, `filter-engine.js?v=20261208_v6`, `monte-carlo-modal.js?v=20261208_v10`, `app.js?v=20261208_v11` vb.).
 
 ---
 
@@ -136,6 +136,12 @@ Son işlevsel commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examp
    - Bölüm 1'e `1.4` (özet tablo + 2 çözümlü sınav örneği), Bölüm 2'ye `2.5.1 Bessel (Thomson)` + karşılaştırma tablosu satırı, Bölüm 3'e `3.7.1` (LP→HP ve LP→BP çözümlü dönüşüm örnekleri) ve tüm bölümlerin altına **Önceki / Sonraki Bölüm + Tasarımcı** gezinme çubuğu eklendi.
 6. **Telifli PDF Yönetimi (`acd2457`):**
    - `Analog & Digital Filter Design.pdf` dosyası telif hakkı nedeniyle git takibinden çıkarıldı ve `.gitignore` dosyasına eklendi. Asla git'e eklenmemelidir.
+7. **Tam Jacobi Eliptik (Cauer) Prototipi & Karşılaştırma Laboratuvarı Düzeltmesi (`2026-12-08`):**
+   - *Neden:* `filter-engine.js` içindeki eski sezgisel Eliptik kutup/sıfır yaklaşımı geçirme bandında `+1.18 dB`'e varan `0 dB` üstü tepe yapıyordu; ayrıca HP dönüşümünde iletim sıfırları taşınmıyordu ve Karşılaştırma Laboratuvarı `drawComparePlot()` yalnızca LP/Hz varsayımıyla aralık belirliyordu.
+   - *Çözüm:* `filter-engine.js` içinde Landen dönüşümü tabanlı tam Jacobi Eliptik (`cd`, `sn`, `asn`) prototip sentezi eklendi (tüm $N=1\dots 10$ için geçirme bandı kesin olarak $[-A_{\text{pass}}, 0]\text{ dB}$, durdurma bandı $\le -A_{\text{stop}}\text{ dB}$). Highpass dönüşümüne iletim sıfırları (`a0 = (wp/wz)^2`) ve `inv_chebyshev` için `fstop` ölçeklemesi eklendi. `app.js` içinde Eliptik biquad formül tablosu iletim sıfırlı payı gösterecek şekilde güncellendi ve `drawComparePlot()` LP/HP/BP/BS + `rad/s` + `0 dB` referans çizgisi desteğiyle sağlamlaştırıldı.
+8. **Monte Carlo HPF & Çoklu Topoloji Yayılım Düzeltmesi (`2026-12-08`):**
+   - *Neden:* `monte-carlo-modal.js` kesim frekansını yalnızca soldan sağa (`mags[0] - 3 dB`) taradığı için Highpass filtrelerde hiç eşik bulamayıp `1000 Hz — 1000 Hz` (`±0.0 Hz`) gösteriyordu; ayrıca 1. derece katlarda `b2` karesini alıyor ve `highpass_1st`, `notch_lowpass`, `bandpass_2nd`, `notch_bandstop` ile `overallGain` hesaplamıyordu.
+   - *Çözüm:* Tüm 1. ve 2. derece katlar için doğru bileşen pertürbasyonu ve tam transfer fonksiyonu genlik hesabı (`overallGain` dahil) eklendi. Log-lineer interpolasyonla tip-duyarlı kesim/merkez frekansı ölçümü (LP soldan sağa, HP sağdan sola, BP geometrik merkez, BS çentik minimumu) ve `rad/s` birim desteği eklendi. Tarayıcıda LP ve HP modlarında canlı doğrulandı (`0` konsol hatası, `0` KaTeX hatası).
 
 ---
 
@@ -156,11 +162,7 @@ Kullanıcı yeni bir özellik isterse ele alınabilecek, önceki tarayıcı dene
 1. **Orta Öncelik — Devre Şematiği SVG İnce Ayarları (`circuit-engine.js`):**
    - Twin-T Aktif Çentik SVG'sinde `2C` ve `R/2` etiketlerinin sol dikey köprü teliyle hafif yakınlaşmasını iyileştirmek.
    - Sallen-Key BP ve Twin-T op-amp sembollerinde eviren (`-`) pin işaretini ve `R_A` yanındaki toprak sembolünün yönünü netleştirmek.
-2. **Orta Öncelik — Karşılaştırma Laboratuvarı Eliptik Eğrisi (`filter-engine.js` / `plotter.js`):**
-   - `Karşılaştırma Laboratuvarı` grafiğinde Eliptik (Cauer) eğrisinin geçirme bandında hafifçe `0 dB` üzerine çıkması (`~150–300 Hz`) gözlemlendi; kazanç normalizasyonu gözden geçirilebilir.
-3. **Orta Öncelik — Monte Carlo Yüksek Geçiren (HPF) Yayılım Hesabı (`monte-carlo-modal.js`):**
-   - Highpass modunda Monte Carlo tolerans yayılımının `1000 Hz — 1000 Hz` (`±0.0 Hz`) göstermesi incelenip HPF kesim frekansı taraması iyileştirilebilir.
-4. **Düşük Öncelik — `approx-modal.js` SVG & `README.md` Güncellemesi:**
+2. **Düşük Öncelik — `approx-modal.js` SVG & `README.md` Güncellemesi:**
    - `approx-modal.js` Butterworth $s$-düzlemi SVG'sinde `p1, p2, p3` etiket yerleşimini ayrıştırmak.
    - `README.md` içindeki dosya ağacına sonradan eklenen modülleri (`quiz-modal.js`, `monte-carlo-modal.js`, `lab-report-modal.js`, `sc-modal.js`) ve Bessel/sadeleştirilmiş arayüz özelliklerini yansıtmak.
 

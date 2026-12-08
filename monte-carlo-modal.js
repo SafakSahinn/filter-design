@@ -142,6 +142,108 @@ const MonteCarloModal = (() => {
     return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
   }
 
+  // Clamp random perturbation multiplier to prevent extreme Gaussian outliers
+  function perturbFactor(tol) {
+    return Math.max(0.5, Math.min(1.5, 1 + (randn() * tol) / 2.5));
+  }
+
+  // Log-linear interpolation between (f1, m1) and (f2, m2) for target magnitude thresh
+  function interpLogFreq(f1, m1, f2, m2, thresh) {
+    const denom = m2 - m1;
+    if (Math.abs(denom) < 1e-12) return f2;
+    const t = Math.max(0, Math.min(1, (thresh - m1) / denom));
+    return Math.pow(10, Math.log10(f1) + t * (Math.log10(f2) - Math.log10(f1)));
+  }
+
+  // Measure characteristic cutoff / center frequency across all filter types
+  function measureCharacteristicFreq(freqs, mags, filterType, targetDropDb) {
+    const n = freqs.length;
+    if (n < 3) return null;
+
+    if (filterType === 'highpass') {
+      // Passband is at high frequencies: reference plateau on the right, scan right -> left
+      const startIdx = Math.max(0, Math.floor(n * 0.75));
+      let refMag = -Infinity;
+      for (let i = startIdx; i < n; i++) {
+        if (mags[i] > refMag) refMag = mags[i];
+      }
+      const thresh = refMag - targetDropDb;
+      for (let i = n - 2; i >= 0; i--) {
+        if (mags[i] <= thresh && mags[i + 1] > thresh) {
+          return interpLogFreq(freqs[i + 1], mags[i + 1], freqs[i], mags[i], thresh);
+        }
+      }
+      return null;
+    }
+
+    if (filterType === 'bandpass') {
+      // Find passband peak and measure geometric center of lower/upper -3 dB edges
+      let peakIdx = 0;
+      let peakMag = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (mags[i] > peakMag) {
+          peakMag = mags[i];
+          peakIdx = i;
+        }
+      }
+      const thresh = peakMag - targetDropDb;
+      let fLow = null;
+      let fHigh = null;
+      for (let i = peakIdx - 1; i >= 0; i--) {
+        if (mags[i] <= thresh && mags[i + 1] > thresh) {
+          fLow = interpLogFreq(freqs[i + 1], mags[i + 1], freqs[i], mags[i], thresh);
+          break;
+        }
+      }
+      for (let i = peakIdx + 1; i < n; i++) {
+        if (mags[i] <= thresh && mags[i - 1] > thresh) {
+          fHigh = interpLogFreq(freqs[i - 1], mags[i - 1], freqs[i], mags[i], thresh);
+          break;
+        }
+      }
+      if (fLow && fHigh) return Math.sqrt(fLow * fHigh);
+      return freqs[peakIdx];
+    }
+
+    if (filterType === 'bandstop') {
+      // Find notch minimum frequency (with parabolic refinement in log-frequency)
+      let minIdx = 0;
+      let minMag = Infinity;
+      for (let i = 1; i < n - 1; i++) {
+        if (mags[i] < minMag) {
+          minMag = mags[i];
+          minIdx = i;
+        }
+      }
+      if (minIdx > 0 && minIdx < n - 1) {
+        const y0 = mags[minIdx - 1];
+        const y1 = mags[minIdx];
+        const y2 = mags[minIdx + 1];
+        const denom = y0 - 2 * y1 + y2;
+        if (Math.abs(denom) > 1e-12) {
+          const delta = Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom));
+          const logF = Math.log10(freqs[minIdx]) + delta * (Math.log10(freqs[minIdx + 1]) - Math.log10(freqs[minIdx]));
+          return Math.pow(10, logF);
+        }
+      }
+      return freqs[minIdx];
+    }
+
+    // Default: lowpass — passband is at low frequencies, scan left -> right
+    const endIdx = Math.max(2, Math.floor(n * 0.25));
+    let refMag = -Infinity;
+    for (let i = 0; i < endIdx; i++) {
+      if (mags[i] > refMag) refMag = mags[i];
+    }
+    const thresh = refMag - targetDropDb;
+    for (let i = 1; i < n; i++) {
+      if (mags[i] <= thresh && mags[i - 1] > thresh) {
+        return interpLogFreq(freqs[i - 1], mags[i - 1], freqs[i], mags[i], thresh);
+      }
+    }
+    return null;
+  }
+
   function runSimulation() {
     if (!currentConfig || !currentFilter || !currentCircuit) return;
 
@@ -153,59 +255,132 @@ const MonteCarloModal = (() => {
     const opamp = OPAMPS[opampKey];
     const nRuns = parseInt(document.getElementById('mcRunsSelect').value, 10) || 50;
 
-    const fp = Array.isArray(currentConfig.fpass) ? currentConfig.fpass[0] : currentConfig.fpass;
-    const fMin = Math.max(1, fp / 10);
-    const fMax = Math.max(100, fp * 20);
+    const filterType = currentFilter.filterType || currentConfig.type || 'lowpass';
+    const isRadS = Boolean(currentFilter.isRadS || currentConfig.unit === 'rad/s');
+    const unitLabel = isRadS ? 'rad/s' : 'Hz';
+    const toOmega = (f) => (isRadS ? f : 2 * Math.PI * f);
 
-    // Frequency vector
-    const numPoints = 180;
+    const isBand = filterType === 'bandpass' || filterType === 'bandstop';
+    const fp1 = Array.isArray(currentConfig.fpass) ? currentConfig.fpass[0] : currentConfig.fpass;
+    const fp2 = Array.isArray(currentConfig.fpass) ? currentConfig.fpass[1] : (currentConfig.fpass2 || fp1 * 2);
+    const fs1 = Array.isArray(currentConfig.fstop) ? currentConfig.fstop[0] : (currentConfig.fstop || fp1);
+    const fs2 = Array.isArray(currentConfig.fstop) ? currentConfig.fstop[1] : (currentConfig.fstop2 || fs1);
+
+    let fpRef = fp1;
+    let fMin, fMax;
+    if (isBand) {
+      fpRef = Math.sqrt(Math.max(1e-6, fp1 * fp2));
+      fMin = Math.max(0.05, Math.min(fp1, fs1) / 5);
+      fMax = Math.max(fMin * 20, Math.max(fp2, fs2) * 5);
+    } else if (filterType === 'highpass') {
+      fpRef = fp1;
+      fMin = Math.max(0.05, Math.min(fp1, fs1) / 10);
+      fMax = Math.max(fMin * 20, fp1 * 15);
+    } else {
+      fpRef = fp1;
+      fMin = Math.max(0.05, fp1 / 10);
+      fMax = Math.max(fMin * 20, Math.max(fp1, fs1) * 10);
+    }
+
+    // Frequency vector (higher resolution for accurate cutoff interpolation)
+    const numPoints = 240;
     const freqs = [];
     for (let i = 0; i < numPoints; i++) {
       const f = fMin * Math.pow(fMax / fMin, i / (numPoints - 1));
       freqs.push(f);
     }
 
+    const targetDropDb = Math.max(3.0, Math.abs(currentConfig.passDb || 1.0) + 0.01 > 3.0 ? Math.abs(currentConfig.passDb) + 0.5 : 3.0);
+
     // Nominal curve
-    const nominalMags = freqs.map(f => evalFilterMag(currentFilter, 2 * Math.PI * f));
+    const nominalMags = freqs.map(f => evalFilterMag(currentFilter, toOmega(f)));
+    const nominalMeasured = measureCharacteristicFreq(freqs, nominalMags, filterType, targetDropDb) || fpRef;
 
     // Monte Carlo curves
     const mcCurves = [];
     const cutoffFreqs = [];
 
     for (let run = 0; run < nRuns; run++) {
-      // Perturb stages components
+      // Perturb stage components accurately for 1st-order and 2nd-order topologies
       const perturbedStages = currentFilter.stages.map(st => {
-        // R and C variations
-        const deltaR1 = 1 + (randn() * tol / 2.5);
-        const deltaR2 = 1 + (randn() * tol / 2.5);
-        const deltaC1 = 1 + (randn() * tol / 2.5);
-        const deltaC2 = 1 + (randn() * tol / 2.5);
+        const deltaR1 = perturbFactor(tol);
+        const deltaC1 = perturbFactor(tol);
+
+        if (st.order === 1 || st.stageType === 'lowpass_1st' || st.stageType === 'highpass_1st') {
+          const w0_pert = st.w0 / (deltaR1 * deltaC1);
+          return {
+            order: 1,
+            stageType: st.stageType,
+            w0: w0_pert,
+            Q: 0.5,
+            b1: 1,
+            b2: w0_pert,
+            a1: st.stageType === 'highpass_1st' ? 1 : 0,
+            a2: st.stageType === 'lowpass_1st' ? w0_pert : 0
+          };
+        }
+
+        const deltaR2 = perturbFactor(tol);
+        const deltaC2 = perturbFactor(tol);
 
         const w0_pert = st.w0 / Math.sqrt(deltaR1 * deltaR2 * deltaC1 * deltaC2);
-        const Q_pert = st.Q * Math.sqrt((deltaR1 * deltaC1) / (deltaR2 * deltaC2));
+        const Q_pert = (st.Q || 0.707) * Math.sqrt((deltaR1 * deltaC1) / (deltaR2 * deltaC2));
         const b2_pert = w0_pert * w0_pert;
         const b1_pert = w0_pert / Math.max(0.2, Q_pert);
+        const w0RatioSq = (st.b2 && st.b2 > 0) ? (b2_pert / st.b2) : 1;
+
+        let a0_pert = b2_pert;
+        let a1_pert = 0;
+        let a2_pert = 0;
+
+        if (st.stageType === 'highpass_2nd') {
+          a2_pert = 1;
+          a1_pert = 0;
+          a0_pert = (st.a0 && st.a0 > 0) ? st.a0 * w0RatioSq : 0;
+        } else if (st.stageType === 'notch_lowpass') {
+          a0_pert = b2_pert;
+          a1_pert = 0;
+          a2_pert = (st.a2 && st.a2 > 0) ? st.a2 : 0;
+        } else if (st.stageType === 'bandpass_2nd') {
+          const gainRatio = (st.b1 && st.b1 > 0 && st.a1 !== undefined) ? (st.a1 / st.b1) : 1;
+          a0_pert = 0;
+          a1_pert = b1_pert * gainRatio;
+          a2_pert = 0;
+        } else if (st.stageType === 'notch_bandstop') {
+          a2_pert = 1;
+          a1_pert = 0;
+          a0_pert = b2_pert;
+        } else {
+          // lowpass_2nd
+          a0_pert = b2_pert;
+          a1_pert = 0;
+          a2_pert = 0;
+        }
 
         return {
+          order: 2,
           stageType: st.stageType,
           w0: w0_pert,
           Q: Q_pert,
           b1: b1_pert,
-          b2: b2_pert
+          b2: b2_pert,
+          a0: a0_pert,
+          a1: a1_pert,
+          a2: a2_pert
         };
       });
 
-      const perturbedFilter = { stages: perturbedStages };
-      const mags = freqs.map(f => evalFilterMag(perturbedFilter, 2 * Math.PI * f));
+      const perturbedFilter = {
+        stages: perturbedStages,
+        overallGain: currentFilter.overallGain !== undefined ? currentFilter.overallGain : 1.0,
+        filterType
+      };
+      const mags = freqs.map(f => evalFilterMag(perturbedFilter, toOmega(f)));
       mcCurves.push(mags);
 
-      // Estimate cutoff frequency where mag drops by 3dB
-      const baseMag = mags[0];
-      for (let i = 1; i < freqs.length; i++) {
-        if (mags[i] <= baseMag - 3.0) {
-          cutoffFreqs.push(freqs[i]);
-          break;
-        }
+      const fc = measureCharacteristicFreq(freqs, mags, filterType, targetDropDb);
+      if (fc !== null && isFinite(fc)) {
+        cutoffFreqs.push(fc);
       }
     }
 
@@ -213,50 +388,51 @@ const MonteCarloModal = (() => {
     const realOpampMags = freqs.map((f, idx) => {
       const nom = nominalMags[idx];
       if (!isFinite(opamp.gbwp)) return nom;
-      // High frequency attenuation / peaking due to finite open loop gain
-      const w = 2 * Math.PI * f;
+      const fHz = isRadS ? f / (2 * Math.PI) : f;
+      const w = 2 * Math.PI * fHz;
       const beta = 1 / Math.max(1, currentCircuit.Ktot || 1.5);
       const loopGain = (2 * Math.PI * opamp.gbwp) / (w + 1);
       const factor = loopGain / (loopGain + (1 / beta));
       const penaltyDb = 20 * Math.log10(Math.max(1e-4, factor));
-      return nom + (f > opamp.gbwp / 100 ? penaltyDb : 0);
+      return nom + (fHz > opamp.gbwp / 100 ? penaltyDb : 0);
     });
 
     // Draw on Canvas
-    drawMonteCarloPlot(canvas, freqs, nominalMags, mcCurves, realOpampMags, fMin, fMax);
+    drawMonteCarloPlot(canvas, freqs, nominalMags, mcCurves, realOpampMags, fMin, fMax, unitLabel);
 
     // Compute stats
-    renderStats(cutoffFreqs, fp, tol, opamp);
+    renderStats(cutoffFreqs, nominalMeasured, fpRef, tol, opamp, filterType, unitLabel, isRadS);
   }
 
   function evalFilterMag(filterModel, w) {
-    let magSq = 1.0;
+    let mag = (filterModel.overallGain !== undefined && isFinite(filterModel.overallGain))
+      ? Math.abs(filterModel.overallGain)
+      : 1.0;
+
     filterModel.stages.forEach(st => {
-      if (st.stageType === 'lowpass_1st') {
-        magSq *= (st.b2 * st.b2) / (w * w + st.b2 * st.b2);
-      } else if (st.stageType === 'lowpass_2nd') {
-        const num = st.b2 * st.b2;
-        const re = st.b2 - w * w;
-        const im = st.b1 * w;
-        magSq *= num / (re * re + im * im);
-      } else if (st.stageType === 'highpass_2nd') {
-        const num = Math.pow(w, 4);
-        const re = st.b2 - w * w;
-        const im = st.b1 * w;
-        magSq *= num / (re * re + im * im);
+      let numMag, denMag;
+      if (st.order === 1 || st.stageType === 'lowpass_1st' || st.stageType === 'highpass_1st') {
+        const nRe = st.a2 !== undefined ? st.a2 : (st.stageType === 'lowpass_1st' ? st.b2 : 0);
+        const nIm = (st.a1 !== undefined ? st.a1 : (st.stageType === 'highpass_1st' ? 1 : 0)) * w;
+        numMag = Math.hypot(nRe, nIm);
+        denMag = Math.hypot(st.b2, w);
       } else {
-        const num = st.b2 * st.b2;
-        const re = st.b2 - w * w;
-        const im = st.b1 * w;
-        magSq *= num / Math.max(1e-12, (re * re + im * im));
+        const a0 = st.a0 !== undefined ? st.a0 : (st.stageType === 'highpass_2nd' || st.stageType === 'bandpass_2nd' ? 0 : st.b2);
+        const a1 = st.a1 !== undefined ? st.a1 : (st.stageType === 'bandpass_2nd' ? st.b1 : 0);
+        const a2 = st.a2 !== undefined ? st.a2 : (st.stageType === 'highpass_2nd' || st.stageType === 'notch_bandstop' ? 1 : 0);
+        const nRe = a0 - a2 * w * w;
+        const nIm = a1 * w;
+        numMag = Math.hypot(nRe, nIm);
+        denMag = Math.hypot(st.b2 - w * w, st.b1 * w);
       }
+      mag *= numMag / Math.max(1e-12, denMag);
     });
 
-    const db = 10 * Math.log10(Math.max(1e-15, magSq));
+    const db = 20 * Math.log10(Math.max(1e-12, mag));
     return Math.max(-80, Math.min(20, db));
   }
 
-  function drawMonteCarloPlot(canvas, freqs, nominal, curves, realOpamp, fMin, fMax) {
+  function drawMonteCarloPlot(canvas, freqs, nominal, curves, realOpamp, fMin, fMax, unitLabel = 'Hz') {
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     canvas.width = (rect.width || 800) * dpr;
@@ -310,7 +486,7 @@ const MonteCarloModal = (() => {
         ctx.font = '10.5px Inter, sans-serif';
         ctx.textAlign = 'center';
         const label = curDec >= 1e6 ? `${curDec / 1e6}M` : curDec >= 1e3 ? `${curDec / 1e3}k` : `${curDec}`;
-        ctx.fillText(label + ' Hz', x, pad.top + ph + 18);
+        ctx.fillText(label + ' ' + unitLabel, x, pad.top + ph + 18);
       }
       curDec *= 10;
     }
@@ -365,13 +541,19 @@ const MonteCarloModal = (() => {
     ctx.stroke();
   }
 
-  function renderStats(cutoffs, nominalFp, tol, opamp) {
+  function formatFreqVal(val, unitLabel) {
+    if (val >= 1000) return `${val.toFixed(0)} ${unitLabel}`;
+    if (val >= 10) return `${val.toFixed(1)} ${unitLabel}`;
+    return `${val.toFixed(2)} ${unitLabel}`;
+  }
+
+  function renderStats(cutoffs, nominalFc, nominalFp, tol, opamp, filterType = 'lowpass', unitLabel = 'Hz', isRadS = false) {
     const container = document.getElementById('mcStatsContainer');
     if (!container) return;
 
-    let avg = nominalFp;
-    let min = nominalFp;
-    let max = nominalFp;
+    let avg = nominalFc;
+    let min = nominalFc;
+    let max = nominalFc;
     let stdDev = 0;
 
     if (cutoffs.length > 0) {
@@ -382,36 +564,43 @@ const MonteCarloModal = (() => {
       stdDev = Math.sqrt(variance);
     }
 
-    const spreadPercent = ((max - min) / nominalFp) * 100;
+    const denomRef = Math.max(1e-6, nominalFc);
+    const spreadPercent = ((max - min) / denomRef) * 100;
+    const isBand = filterType === 'bandpass' || filterType === 'bandstop';
+    const nominalTitle = isBand ? 'Nominal Merkez (f_0)' : 'Nominal Kesim (f_c, -3 dB)';
+    const nominalSub = isBand
+      ? `Hedef Merkez Frekansı`
+      : `f_pass: ${formatFreqVal(nominalFp, unitLabel)}`;
+    const nominalHzForGbwp = isRadS ? nominalFc / (2 * Math.PI) : nominalFc;
 
     container.innerHTML = `
       <div style="background: #fafaf9; border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px;">
-        <div style="font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;">Nominal Kesim (f_pass)</div>
-        <div style="font-size: 18px; font-weight: 700; color: #2563eb; margin-top: 2px;">${nominalFp.toFixed(1)} Hz</div>
-        <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Hedeflenen Tasarım Değeri</div>
+        <div style="font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;">${nominalTitle}</div>
+        <div style="font-size: 18px; font-weight: 700; color: #2563eb; margin-top: 2px;">${formatFreqVal(nominalFc, unitLabel)}</div>
+        <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">${nominalSub}</div>
       </div>
 
       <div style="background: #fafaf9; border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px;">
         <div style="font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;">Tolerans Dağılım Aralığı</div>
         <div style="font-size: 16px; font-weight: 700; color: ${spreadPercent > 10 ? '#ea580c' : '#16a34a'}; margin-top: 4px;">
-          ${min.toFixed(0)} Hz — ${max.toFixed(0)} Hz
+          ${formatFreqVal(min, unitLabel)} — ${formatFreqVal(max, unitLabel)}
         </div>
-        <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Toplam Yayılım: ±${(spreadPercent / 2).toFixed(1)}% (Δ: ${(max - min).toFixed(0)} Hz)</div>
+        <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Toplam Yayılım: ±${(spreadPercent / 2).toFixed(1)}% (Δ: ${formatFreqVal(max - min, unitLabel)})</div>
       </div>
 
       <div style="background: #fafaf9; border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px;">
         <div style="font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.3px;">STANDART SAPMA (σ)</div>
-        <div style="font-size: 18px; font-weight: 700; color: var(--text-h); margin-top: 2px;">±${stdDev.toFixed(1)} Hz</div>
+        <div style="font-size: 18px; font-weight: 700; color: var(--text-h); margin-top: 2px;">±${stdDev >= 10 ? stdDev.toFixed(1) : stdDev.toFixed(2)} ${unitLabel}</div>
         <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Bileşen Toleransı: ±${(tol * 100).toFixed(0)}%</div>
       </div>
 
       <div style="background: #fafaf9; border: 1px solid var(--border); padding: 12px 14px; border-radius: 6px;">
         <div style="font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase;">Op-Amp Bant Genişliği Riski</div>
-        <div style="font-size: 15px; font-weight: 700; color: ${opamp.gbwp < nominalFp * 50 ? '#dc2626' : '#16a34a'}; margin-top: 4px;">
+        <div style="font-size: 15px; font-weight: 700; color: ${opamp.gbwp < nominalHzForGbwp * 50 ? '#dc2626' : '#16a34a'}; margin-top: 4px;">
           ${opamp.gbwp === Infinity ? 'İdeal (Sonsuz)' : opamp.name.split(' ')[0] + ' (' + (opamp.gbwp / 1e6).toFixed(0) + ' MHz)'}
         </div>
         <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">
-          ${opamp.gbwp < nominalFp * 50 ? '⚠️ GBWP yetersiz; yüksek frekansta bozulma riski!' : '✓ GBWP yeterli (> 50x f_c).'}
+          ${opamp.gbwp < nominalHzForGbwp * 50 ? '⚠️ GBWP yetersiz; yüksek frekansta bozulma riski!' : '✓ GBWP yeterli (> 50x f_c).'}
         </div>
       </div>
     `;

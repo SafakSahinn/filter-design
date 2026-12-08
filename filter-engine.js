@@ -105,6 +105,75 @@ const FilterMath = (() => {
     return u + 2 * Math.pow(u, 5) + 15 * Math.pow(u, 9);
   }
 
+  // Exact Landen descending sequence for Jacobian elliptic functions (Orfanidis / Parks-Burrus)
+  function ellipLandenSequence(k, kpInitial = null) {
+    const v = [k];
+    let cur = k;
+    for (let i = 0; i < 30 && cur > 1e-15; i++) {
+      const kp = (i === 0 && kpInitial !== null)
+        ? kpInitial
+        : Math.sqrt(Math.max(0, 1 - cur * cur));
+      cur = Math.pow(cur / (1 + kp), 2);
+      v.push(cur);
+    }
+    return v;
+  }
+
+  function ellipCdReal(u, landenV) {
+    let w = Math.cos(u * Math.PI * 0.5);
+    for (let m = landenV.length - 1; m >= 1; m--) {
+      w = ((1 + landenV[m]) * w) / (1 + landenV[m] * w * w);
+    }
+    return w;
+  }
+
+  function ellipSnReal(u, landenV) {
+    let w = Math.sin(u * Math.PI * 0.5);
+    for (let m = landenV.length - 1; m >= 1; m--) {
+      w = ((1 + landenV[m]) * w) / (1 + landenV[m] * w * w);
+    }
+    return w;
+  }
+
+  function ellipCdComplex(uRe, uIm, landenV) {
+    const ar = uRe * Math.PI * 0.5;
+    const ai = uIm * Math.PI * 0.5;
+    let w = new Complex(Math.cos(ar) * Math.cosh(ai), -Math.sin(ar) * Math.sinh(ai));
+    for (let m = landenV.length - 1; m >= 1; m--) {
+      const vm = landenV[m];
+      const w2 = w.mul(w);
+      const num = w.mul(1 + vm);
+      const den = new Complex(1 + vm * w2.re, vm * w2.im);
+      w = num.div(den);
+    }
+    return w;
+  }
+
+  function ellipSnComplex(uRe, uIm, landenV) {
+    const ar = uRe * Math.PI * 0.5;
+    const ai = uIm * Math.PI * 0.5;
+    let w = new Complex(Math.sin(ar) * Math.cosh(ai), Math.cos(ar) * Math.sinh(ai));
+    for (let m = landenV.length - 1; m >= 1; m--) {
+      const vm = landenV[m];
+      const w2 = w.mul(w);
+      const num = w.mul(1 + vm);
+      const den = new Complex(1 + vm * w2.re, vm * w2.im);
+      w = num.div(den);
+    }
+    return w;
+  }
+
+  // Exact real v such that sn(j * v * K(k), k) = j * y
+  function ellipAsnImag(y, landenV) {
+    let ym = y;
+    for (let m = 0; m < landenV.length - 1; m++) {
+      const vm = landenV[m];
+      const vm1 = landenV[m + 1];
+      ym = (2 * ym) / ((1 + vm1) * (1 + Math.sqrt(1 + vm * vm * ym * ym)));
+    }
+    return (2 / Math.PI) * Math.asinh(ym);
+  }
+
   // Normalized Prototype Poles and Zeros (Chapter 2)
   // All normalized so omega_pass = 1.0 rad/s (or omega_0 = 1 for Butterworth)
   function getNormalizedPrototype(approx, n, passDb, stopDb) {
@@ -274,15 +343,46 @@ const FilterMath = (() => {
       }
       gain = 1.0;
     } else if (approx === 'elliptic') {
-      // Les Thede Section 2.5: Elliptic (Cauer) Normalized Approximation
-      const xi = Math.acosh(Math.sqrt((Math.pow(10, A_stop / 10) - 1) / (eps * eps))) / n;
+      // Les Thede Section 2.5: Exact Elliptic (Cauer) Normalized Approximation
+      // Uses exact Landen transformation & Jacobian elliptic functions (cd, sn, asn)
+      // Guarantees passband strictly in [-A_pass, 0] dB and stopband <= -A_stop dB
+      const A_pass_eff = Math.max(1e-4, A_pass);
+      const A_stop_eff = Math.max(A_pass_eff + 0.5, A_stop);
+      const ep = Math.sqrt(Math.pow(10, A_pass_eff / 10) - 1);
+      const es = Math.sqrt(Math.pow(10, A_stop_eff / 10) - 1);
+      const k1 = Math.min(1 - 1e-12, Math.max(1e-12, ep / es));
+      const k1p = Math.sqrt(Math.max(1e-30, 1 - k1 * k1));
+
       const numQuadratic = Math.floor(n / 2);
+      const v_k1p = ellipLandenSequence(k1p, k1);
+      let kpProd = 1.0;
+      for (let i = 1; i <= numQuadratic; i++) {
+        const ui = (2 * i - 1) / n;
+        const sVal = ellipSnReal(ui, v_k1p);
+        kpProd *= Math.pow(sVal, 4);
+      }
+      const kp = Math.min(1 - 1e-15, Math.max(1e-15, Math.pow(k1p, n) * kpProd));
+      const k = Math.sqrt(Math.max(1e-30, 1 - kp * kp));
+
+      const v_k1 = ellipLandenSequence(k1, k1p);
+      const v0 = ellipAsnImag(1 / ep, v_k1) / n;
+      const v_k = ellipLandenSequence(k, kp);
+
+      details.k = k;
+      details.k1 = k1;
+      details.ws = 1 / k;
+      details.v0 = v0;
+
       for (let m = 0; m < numQuadratic; m++) {
+        const ui = (2 * m + 1) / n;
         const phi = ((2 * m + 1) / (2 * n)) * Math.PI;
-        const wz = 1.25 / Math.sin(phi);
-        const wp_re = -0.38 * Math.sin(phi) * Math.sinh(xi * 0.4);
-        const wp_im = 0.96 * Math.cos(phi) * Math.cosh(xi * 0.4);
-        
+        const zeta = ellipCdReal(ui, v_k);
+        const wz = 1 / Math.max(1e-12, k * zeta);
+        const cdVal = ellipCdComplex(ui, -v0, v_k);
+        // p = j * cd((ui - j*v0)*K(k), k) => re = -Im(cd), im = Re(cd)
+        const wp_re = -Math.abs(cdVal.im);
+        const wp_im = Math.abs(cdVal.re);
+
         poles.push(new Complex(wp_re, wp_im));
         poles.push(new Complex(wp_re, -wp_im));
         zeros.push(new Complex(0, wz));
@@ -303,14 +403,20 @@ const FilterMath = (() => {
         });
       }
       if (n % 2 === 1) {
-        const sigma_R = -0.65 * Math.sinh(xi * 0.4);
+        const snVal = ellipSnComplex(0, v0, v_k);
+        const sigma_R = -Math.abs(snVal.im);
         poles.push(new Complex(sigma_R, 0));
         details.realPole = {
           sigma_R,
           B2: Math.abs(sigma_R)
         };
       }
-      gain = (n % 2 === 0) ? Math.pow(10, -A_pass / 20) : 1.0;
+      if (n % 2 === 0) {
+        gain = Math.pow(10, -A_pass_eff / 20);
+        details.G_even = gain;
+      } else {
+        gain = 1.0;
+      }
     } else if (approx === 'bessel') {
       // Bessel-Thomson: Maximally Flat Group Delay (Normalized tables for n = 1 to 10)
       const besselTable = {
@@ -512,7 +618,10 @@ const FilterMath = (() => {
         }
       });
     } else if (filterType === 'highpass') {
-      const wp = Array.isArray(fpass) ? toOmega(fpass[0]) : toOmega(fpass);
+      const isInvCheby = prototype.approx === 'inv_chebyshev';
+      const wp = isInvCheby
+        ? (Array.isArray(fstop) ? toOmega(fstop[0]) : toOmega(fstop))
+        : (Array.isArray(fpass) ? toOmega(fpass[0]) : toOmega(fpass));
       const rawFactors = factorPolesAndZeros(poles, zeros);
 
       rawFactors.forEach(factor => {
@@ -534,6 +643,7 @@ const FilterMath = (() => {
         } else {
           // Section 3.2.2: Second-order highpass
           // s -> wp / s => H(s) = s^2 / (s^2 + (b1*wp/b2)*s + (wp^2/b2))
+          // With transmission zeros +-jwz: H(s) = (s^2 + (wp/wz)^2) / (s^2 + (b1*wp/b2)*s + (wp^2/b2))
           const b2_un = (wp * wp) / factor.b2;
           const b1_un = (factor.b1 * wp) / factor.b2;
 
@@ -544,6 +654,14 @@ const FilterMath = (() => {
             new Complex((wp * p1.re) / d, (wp * p1.im) / d)
           ];
 
+          let a0_un = 0;
+          let unZeros = [new Complex(0, 0), new Complex(0, 0)];
+          if (factor.zeros && factor.zeros.length > 0 && Math.abs(factor.zeros[0].im) > 1e-9) {
+            const wz_un = wp / Math.abs(factor.zeros[0].im);
+            a0_un = wz_un * wz_un;
+            unZeros = [new Complex(0, wz_un), new Complex(0, -wz_un)];
+          }
+
           stages.push({
             order: 2,
             stageType: 'highpass_2nd',
@@ -551,9 +669,9 @@ const FilterMath = (() => {
             b2: b2_un,
             a2: 1,
             a1: 0,
-            a0: 0,
+            a0: a0_un,
             poles: unPoles,
-            zeros: [new Complex(0, 0), new Complex(0, 0)],
+            zeros: unZeros,
             w0: Math.sqrt(b2_un),
             Q: Math.sqrt(b2_un) / b1_un
           });

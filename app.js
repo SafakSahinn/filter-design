@@ -1225,7 +1225,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ? `${f.theta_rad.toFixed(4)} rad (${f.theta_deg.toFixed(1)}°)`
           : (f.phi_rad !== undefined ? `${f.phi_rad.toFixed(4)} rad (${f.phi_deg.toFixed(1)}°)` : '-');
 
-        const biquadEq = (d.approx === 'inv_chebyshev' && f.wz)
+        const biquadEq = ((d.approx === 'inv_chebyshev' || d.approx === 'elliptic') && f.wz)
           ? `$\\displaystyle H_${f.m}(S) = \\frac{${(f.B2 / (f.wz * f.wz)).toFixed(4)}S^2 + ${f.B2.toFixed(4)}}{S^2 + ${f.B1.toFixed(4)}S + ${f.B2.toFixed(4)}}$`
           : `$\\displaystyle H_${f.m}(S) = \\frac{${f.B2.toFixed(4)}}{S^2 + ${f.B1.toFixed(4)}S + ${f.B2.toFixed(4)}}$`;
 
@@ -1865,8 +1865,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const pw = Math.max(10, w - pad.left - pad.right);
     const ph = Math.max(10, h - pad.top - pad.bottom);
 
-    const fMin = Math.max(1, state.fpass / 10);
-    const fMax = state.fstop * 10;
+    const isBand = state.type === 'bandpass' || state.type === 'bandstop';
+    const isRadS = state.unit === 'rad/s';
+    const toHz = (v) => (isRadS ? v / (2 * Math.PI) : v);
+
+    const fpassArg = isBand ? [state.fpass, state.fpass2] : state.fpass;
+    const fstopArg = isBand ? [state.fstop, state.fstop2] : state.fstop;
+    const allHz = isBand
+      ? [toHz(state.fpass), toHz(state.fpass2), toHz(state.fstop), toHz(state.fstop2)]
+      : [toHz(state.fpass), toHz(state.fstop)];
+
+    const fMin = Math.max(1, Math.min(...allHz) / (isBand ? 5 : 10));
+    const fMax = Math.max(fMin * 10, Math.max(...allHz) * (isBand ? 5 : 10));
     const logMinF = Math.log10(fMin);
     const logMaxF = Math.log10(fMax);
 
@@ -1911,6 +1921,15 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.fillText(`${db} dB`, pad.left - 45, y + 4);
     }
 
+    // Subtle 0 dB reference line
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, yMap(0));
+    ctx.lineTo(pad.left + pw, yMap(0));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     const approxList = [
       { id: 'butterworth', name: 'Butterworth', color: '#3d5afe' },
       { id: 'chebyshev', name: 'Chebyshev I', color: '#ef4444' },
@@ -1920,8 +1939,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     approxList.forEach((app, idx) => {
       const proto = FilterMath.getNormalizedPrototype(app.id, state.order, state.passDb, state.stopDb);
-      const model = FilterMath.unnormalizeFilter(proto, state.type, state.fpass, state.fstop);
-      const resp = FilterMath.computeFrequencyResponse(model, fMin, fMax, 300);
+      const model = FilterMath.unnormalizeFilter(proto, state.type, fpassArg, fstopArg, isRadS);
+      const resp = FilterMath.computeFrequencyResponse(model, fMin, fMax, 350);
 
       ctx.strokeStyle = app.color;
       ctx.lineWidth = 2.4;
