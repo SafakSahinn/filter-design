@@ -1571,10 +1571,422 @@ const BookContent = (() => {
           `
         },
         {
-          id: 'ch4-examples',
-          title: '4.8 Kitaptaki Tüm Aktif Devre Tasarımı Örnekleri (Örnek 4.1 - 4.6) - Adım Adım Sınav Çözümleri',
+          id: 'ch4-exam-prep',
+          title: '4.8 Sınav Hazırlık: Formül Özet Tablosu & Kitap Örneklerinin Adım Adım Çözümleri (Örnek 4.1 - 4.6)',
           content: `
-            <p>Aşağıda Les Thede kitabındaki 6 aktif devre tasarım probleminin her birinin adım adım, gerekçeleriyle ve tam sayısal ikameleriyle hazırlanmış sınav tipi çözümleri yer almaktadır:</p>
+            <p>Bölüm 4 sınav sorularında amaç, verilen filtre spesifikasyonlarından veya hazır transfer fonksiyonundan yola çıkarak <strong>gerçek direnç ($R$), kondansatör ($C$), geri besleme direnci ($R_B$) ve çıkış bölücüsü ($R_x, R_y$)</strong> değerlerini eksiksiz hesaplamaktır. Önce tüm topolojilerin sınav formüllerini tek tabloda, ardından 5 adımlı çözüm planını ve Les Thede kitabındaki <strong>6 örneğin tamamının (Örnek 4.1 – 4.6)</strong> gerekçeli adım adım çözümlerini inceleyin.</p>
+
+            <h4>1. Bölüm 4 Sınav Formülleri Hızlı Karşılaştırma Tablosu</h4>
+            <div class="compare-table-wrap" style="margin: 12px 0 18px;">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Kat / Topoloji</th>
+                    <th>Ne Zaman Kullanılır?</th>
+                    <th>Tasarım Formülleri ($C$ ve $R_A = 10\\text{ k}\\Omega$ seçilir)</th>
+                    <th>Kararlılık / Kritik Sınav Kuralı</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Derece RC + Tampon</strong></td>
+                    <td>Tek dereceli ($N=1,3,5\\dots$) LP veya HP filtrenin reel kutbu için</td>
+                    <td>$R = \\frac{1}{b_2 C}, \\quad K = 1.0$</td>
+                    <td>$R_B = 0\\ \\Omega$ (kısa devre), $R_A$ takılmaz! Kazanç hesaplanmaz.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Sallen-Key LP (Equal-Comp.)</strong></td>
+                    <td>Tüm-kutuplu 2. derece LP (Butterworth, Chebyshev, Bessel)</td>
+                    <td>$R = \\frac{1}{C\\sqrt{b_2}}, \\quad K = 3 - \\frac{b_1}{\\sqrt{b_2}}, \\quad R_B = (K-1)R_A$</td>
+                    <td>$K < 3$ ($Q < \\infty$). $R_B = (K-1)R_A$ (asla $K\\cdot R_A$ değil!).</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Sallen-Key HP (Equal-Comp.)</strong></td>
+                    <td>Tüm-kutuplu 2. derece HP (seri $C$, paralel $R$)</td>
+                    <td>$R = \\frac{1}{C\\sqrt{b_2}}, \\quad K = 3 - \\frac{b_1}{\\sqrt{b_2}}, \\quad R_B = (K-1)R_A$</td>
+                    <td>Formül LP ile birebir aynıdır; şemada yalnızca $R \\leftrightarrow C$ yer değiştirir.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>MFB Bant Geçiren (BP)</strong></td>
+                    <td>2. derece BP rezonans katı (orta/yüksek $Q$)</td>
+                    <td>$R_1 = \\frac{Q}{G_0 \\omega_0 C}, \\; R_2 = \\frac{Q}{(2Q^2-G_0)\\omega_0 C}, \\; R_3 = \\frac{2Q}{\\omega_0 C}$</td>
+                    <td>$2Q^2 > G_0$ şartı zorunludur; aksi halde $R_2 < 0$ çıkar!</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Twin-Tee Çentik (BS / Sıfırlı)</strong></td>
+                    <td>Bant söndüren (Notch) veya sonlu sıfırlı (Ters Cheb. / Eliptik) katlar</td>
+                    <td>$R = \\frac{1}{2\\pi f_0 C}, \\; R_3 = \\frac{R}{2}, \\; C_3 = 2C, \\; K = 1 - \\frac{1}{4Q}$</td>
+                    <td>$0 \\le K < 1$; $R_B = \\frac{K}{1-K}R_A$. $2C$ iki paralel $C$ ile yapılır.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Çıkış Gerilim Bölücüsü</strong></td>
+                    <td>$K_{\\text{tot}} > G_{\\text{hedef}}$ olduğunda $0\\text{ dB}$ ve $R_{\\text{out}}=10\\text{ k}\\Omega$ için</td>
+                    <td>$G_A = \\frac{K_{\\text{tot}}}{G_{\\text{hedef}}}, \\; R_x = G_A R_{\\text{out}}, \\; R_y = \\frac{G_A}{G_A - 1} R_{\\text{out}}$</td>
+                    <td>Sağlama: $R_x \\parallel R_y = R_{\\text{out}} = 10\\text{ k}\\Omega$. Çift $n$ Cheb/Eliptik'te $G_{\\text{hedef}} = 10^{-a_p/20}$!</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h4>2. Sınavda Bölüm 4 Sorusu Çözme Planı (5 Altın Adım)</h4>
+            <div class="exam-roadmap-grid">
+              <div class="exam-roadmap-step">
+                <span class="exam-roadmap-num">1</span>
+                <strong>rad/s Dönüşümü</strong>
+                <span>Verilen $f$ (Hz) değerlerini mutlaka $\\omega = 2\\pi f$ ile rad/s'ye çevir; BP/BS ise $f_0 = \\sqrt{f_{p1}f_{p2}}$ geometrik simetriyi kontrol et.</span>
+              </div>
+              <div class="exam-roadmap-step">
+                <span class="exam-roadmap-num">2</span>
+                <strong>Derece &amp; Kat Sayısı</strong>
+                <span>$N$ çift ise $N/2$ adet 2. derece kat; $N$ tek ise $(N-1)/2$ adet 2. derece kat + 1 adet 1. derece tampon katı. BP/BS toplam derece $2n$'dir.</span>
+              </div>
+              <div class="exam-roadmap-step">
+                <span class="exam-roadmap-num">3</span>
+                <strong>$C$ Seç &amp; $R, K$ Bul</strong>
+                <span>Standart $C$ (ör. $10\\text{ nF}$) ve $R_A = 10\\text{ k}\\Omega$ seç. Her kat için $R$, $K$ ve $R_B$'yi hesapla; 1. derece katta $K=1$ bırak.</span>
+              </div>
+              <div class="exam-roadmap-step">
+                <span class="exam-roadmap-num">4</span>
+                <strong>Kararlılık &amp; $K_{\\text{tot}}$</strong>
+                <span>Sallen-Key'de $K < 3$, MFB'de $2Q^2 > G_0$ kontrol et. Toplam kaskad kazancı $K_{\\text{tot}} = \\prod K_m$ çarpımını bul.</span>
+              </div>
+              <div class="exam-roadmap-step">
+                <span class="exam-roadmap-num">5</span>
+                <strong>$R_x, R_y$ &amp; Sağlama</strong>
+                <span>$G_A = K_{\\text{tot}}/G_{\\text{hedef}}$ ile $R_x, R_y$'yi bul; mutlaka $R_x \\parallel R_y = 10\\text{ k}\\Omega$ sağlamasını yaz ve E24 karşılıklarını belirt.</span>
+              </div>
+            </div>
+
+            <h4>3. Kitaptaki Tüm Bölüm 4 Sorularının Adım Adım Sınav Çözümleri (Örnek 4.1 – 4.6)</h4>
+
+            <!-- ÖRNEK 4.1 -->
+            <div class="exam-solution-card">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.1 • s.101</span>
+                    <span class="book-ex-pill">Butterworth</span>
+                    <span class="book-ex-pill">Alçak Geçiren (LP)</span>
+                    <span class="book-ex-pill ok">N = 5 (Tek Derece)</span>
+                  </div>
+                  <h4>📝 Örnek 4.1: 5. Derece Butterworth Alçak Geçiren Sallen-Key Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_1">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{\\text{pass}} = 1000\\text{ Hz}$, $f_{\\text{stop}} = 4000\\text{ Hz}$, $a_{\\text{pass}} = 1.0\\text{ dB}$, $a_{\\text{stop}} = 50.0\\text{ dB}$. Baz kondansatör $C = 10\\text{ nF}$, referans direnç $R_A = 10\\text{ k}\\Omega$ ve çıkış empedansı $R_{\\text{out}} = 10\\text{ k}\\Omega$ alınarak aktif devreyi tasarlayınız.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Geçiş Oranı, Minimum Derece ($N=5$) ve Butterworth Kutup Çemberi Yarıçapı</div>
+                <div class="math-block">
+                  $$r = \\frac{f_{\\text{stop}}}{f_{\\text{pass}}} = \\frac{4000}{1000} = 4.0$$
+                  $$\\epsilon = \\sqrt{10^{1.0/10} - 1} = 0.50885, \\qquad \\epsilon_s = \\sqrt{10^{50/10} - 1} = 316.228$$
+                  $$n \\ge \\frac{\\log_{10}(\\epsilon_s / \\epsilon)}{\\log_{10}(r)} = \\frac{\\log_{10}(621.46)}{\\log_{10}(4.0)} = 4.64 \\implies N = 5$$
+                  $$R_{\\text{çember}} = \\epsilon^{-1/N} = (0.50885)^{-1/5} = 1.14468, \\quad \\omega_p = 2\\pi(1000) = 6283.19\\text{ rad/s}$$
+                  $$\\omega_0 = R_{\\text{çember}} \\cdot \\omega_p = 1.14468 \\times 6283.19 = 7192.21\\text{ rad/s} \\; (f_{-3\\text{dB}} = 1144.7\\text{ Hz})$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $R_{\\text{çember}} = 1.14468$ ile çarptık?</strong> Çünkü soruda $1000\\text{ Hz}$'de $-3\\text{ dB}$ değil, <strong>$-1\\text{ dB}$</strong> zayıflama istenmiştir. Butterworth kutupları yarıçapı $R_{\\text{çember}} = \\epsilon^{-1/N}$ olan çember üzerindedir. <em>(Sınavda doğrudan $a_{\\text{pass}} = 3\\text{ dB}$ verilseydi $\\epsilon \\approx 1 \\implies R_{\\text{çember}} = 1.0$ ve $R = 15.92\\text{ k}\\Omega$ çıkardı!)</em>
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — 5. Derece Kutup Katlarının ($b_1, b_2$) Çıkarılması</div>
+                <p>Derece $N=5$ (tek) olduğundan <strong>1 adet 1. derece RC tampon katı</strong> ve <strong>2 adet 2. derece Sallen-Key LP biquad katı</strong> gerekir:</p>
+                <div class="math-block">
+                  $$\\text{Kat 1 (1. Derece Reel Kutup): } b_2 = \\omega_0 = 7192.21\\text{ rad/s} \\implies H_1(s) = \\frac{7192.21}{s + 7192.21}$$
+                  $$\\text{Kat 2 } (Q_2 = 1.6180): \\quad b_{1,2} = 0.61803\\,\\omega_0 = 4445.03, \\quad \\sqrt{b_{2,2}} = 7192.21\\text{ rad/s}$$
+                  $$\\text{Kat 3 } (Q_3 = 0.6180): \\quad b_{1,3} = 1.61803\\,\\omega_0 = 11637.24, \\quad \\sqrt{b_{2,3}} = 7192.21\\text{ rad/s}$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden tüm katlarda $\\sqrt{b_2} = 7192.21\\text{ rad/s}$ eşit çıktı?</strong> Butterworth kutupları $s$-düzleminde aynı yarıçaplı çember üzerinde dağıldığı için her katın doğal frekansı $\\omega_0$ ve dolayısıyla tüm filtre dirençleri $R$ birbirine eşit çıkar!
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 3 — Her Kat İçin Direnç ($R$), Kazanç ($K$) ve Geri Besleme ($R_B$) Hesabı ($C = 10\\text{ nF}$)</div>
+                <div class="math-block">
+                  $$\\text{Kat 1 (1. Derece Tampon): } R_1 = \\frac{1}{b_2 C} = 13.904\\text{ k}\\Omega, \\quad K_1 = 1.0 \\; (R_B = 0, \\; R_A = \\infty)$$
+                  $$\\text{Kat 2 (Sallen-Key LP): } R = \\frac{1}{C\\sqrt{b_{2,2}}} = 13.904\\text{ k}\\Omega, \\quad K_2 = 3 - 0.6180 = 2.3820 < 3 \\; \\checkmark$$
+                  $$R_{B,2} = (K_2 - 1)R_A = (2.3820 - 1)\\times 10\\text{ k}\\Omega = 13.820\\text{ k}\\Omega$$
+                  $$\\text{Kat 3 (Sallen-Key LP): } R = \\frac{1}{C\\sqrt{b_{2,3}}} = 13.904\\text{ k}\\Omega, \\quad K_3 = 3 - 1.6180 = 1.3820 < 3 \\; \\checkmark$$
+                  $$R_{B,3} = (K_3 - 1)R_A = (1.3820 - 1)\\times 10\\text{ k}\\Omega = 3.820\\text{ k}\\Omega$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden Kat 1'de $R_A$ ve $R_B$ hesaplamadık?</strong> 1. derece katta op-amp sadece tampon (voltage follower, $K_1 = 1.0$) görevi görür. Çıkış doğrudan eviren ($-$) girişe kısa devre edilir ($R_B = 0$).
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 4 — Kaskad Kazanç ($K_{\\text{tot}}$) ve Çıkış Gerilim Bölücüsü ($R_x, R_y$)</div>
+                <div class="math-block">
+                  $$K_{\\text{tot}} = K_1 \\cdot K_2 \\cdot K_3 = 1.0 \\times 2.3820 \\times 1.3820 = 3.2918 \\quad (+10.35\\text{ dB})$$
+                  $$G_A = \\frac{K_{\\text{tot}}}{G_{\\text{hedef}}} = \\frac{3.2918}{1.0} = 3.2918 \\implies R_x = G_A R_{\\text{out}} = 32.92\\text{ k}\\Omega, \\quad R_y = \\frac{G_A}{G_A - 1} R_{\\text{out}} = 14.36\\text{ k}\\Omega$$
+                  $$\\text{Thevenin Sağlaması: } R_x \\parallel R_y = \\frac{32.92 \\times 14.36}{32.92 + 14.36} = 10.00\\text{ k}\\Omega \\; \\checkmark$$
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.1):</strong> Tüm katlarda $C = 10\\text{ nF}$ ve $R = 13.90\\text{ k}\\Omega$ (E24: $13\\text{ k}\\Omega$ veya $15\\text{ k}\\Omega$). Kat 1: Tampon ($K_1=1$). Kat 2: $R_A=10\\text{ k}\\Omega, R_{B,2}=13.82\\text{ k}\\Omega$. Kat 3: $R_A=10\\text{ k}\\Omega, R_{B,3}=3.82\\text{ k}\\Omega$. Çıkış bölücüsü: $R_x = 32.92\\text{ k}\\Omega$ (E24: $33\\text{ k}\\Omega$), $R_y = 14.36\\text{ k}\\Omega$ (E24: $15\\text{ k}\\Omega$).
+              </div>
+            </div>
+
+            <!-- ÖRNEK 4.2 -->
+            <div class="exam-solution-card accent-red">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.2 • s.104</span>
+                    <span class="book-ex-pill">Chebyshev I</span>
+                    <span class="book-ex-pill">Yüksek Geçiren (HP)</span>
+                    <span class="book-ex-pill ok">N = 4 (Çift Derece)</span>
+                  </div>
+                  <h4>📝 Örnek 4.2: 4. Derece Chebyshev Yüksek Geçiren Sallen-Key Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_2">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{\\text{pass}} = 1000\\text{ Hz}$, $f_{\\text{stop}} = 400\\text{ Hz}$, $a_{\\text{pass}} = 0.5\\text{ dB}$, $a_{\\text{stop}} = 30.0\\text{ dB}$. $C = 10\\text{ nF}$, $R_A = 10\\text{ k}\\Omega$, $R_{\\text{out}} = 10\\text{ k}\\Omega$ için devreyi tasarlayınız.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Yüksek Geçiren Geçiş Oranı, Derece ($N=4$) ve LP→HP Katsayı Dönüşümü</div>
+                <div class="math-block">
+                  $$r_{\\text{HP}} = \\frac{1000}{400} = 2.50, \\quad \\epsilon = \\sqrt{10^{0.05}-1} = 0.3493, \\quad \\epsilon_s = \\sqrt{10^3-1} = 31.607$$
+                  $$n \\ge \\frac{\\cosh^{-1}(31.607 / 0.3493)}{\\cosh^{-1}(2.50)} = \\frac{5.198}{1.567} = 3.32 \\implies N = 4 \\; (\\text{2 Sallen-Key HP katı})$$
+                  $$\\omega_p = 2\\pi(1000) = 6283.19\\text{ rad/s}, \\qquad b_1 = \\frac{B_1 \\omega_p}{B_2}, \\quad b_2 = \\frac{\\omega_p^2}{B_2}$$
+                  $$\\text{Kat 1 } (B_1=0.3507,\\; B_2=1.0635): \\; b_{1,1} = 2071.9, \\; \\sqrt{b_{2,1}} = 6092.7\\text{ rad/s} \\; (Q_1 = 2.941)$$
+                  $$\\text{Kat 2 } (B_1=0.8467,\\; B_2=0.3564): \\; b_{1,2} = 14926.1, \\; \\sqrt{b_{2,2}} = 10524.6\\text{ rad/s} \\; (Q_2 = 0.705)$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $B_2$'ye böldük?</strong> LP→HP dönüşümünde $S \\leftarrow \\omega_p / s$ koyulduğunda $S^2 + B_1 S + B_2$ paydası $s^2 + (B_1\\omega_p/B_2)s + (\\omega_p^2/B_2)$ biçimine dönüşür. Bu yüzden her katın $\\sqrt{b_2}$ değeri farklı çıkar!
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — İki Sallen-Key HP Katının Eleman Değerleri ($C_1 = C_2 = 10\\text{ nF}$)</div>
+                <div class="math-block">
+                  $$\\text{Kat 1 (Yüksek } Q): \\quad R = \\frac{1}{10^{-8}\\times 6092.7} = 16.413\\text{ k}\\Omega, \\quad K_1 = 3 - \\frac{2071.9}{6092.7} = 2.660 < 3 \\; \\checkmark$$
+                  $$R_{B,1} = (2.660 - 1)\\times 10\\text{ k}\\Omega = 16.60\\text{ k}\\Omega$$
+                  $$\\text{Kat 2 (Düşük } Q): \\quad R = \\frac{1}{10^{-8}\\times 10524.6} = 9.502\\text{ k}\\Omega, \\quad K_2 = 3 - \\frac{14926.1}{10524.6} = 1.582 < 3 \\; \\checkmark$$
+                  $$R_{B,2} = (1.582 - 1)\\times 10\\text{ k}\\Omega = 5.82\\text{ k}\\Omega$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Dinamik Aralık İpucu:</strong> Pratikte iki kat kaskad bağlanırken <strong>düşük $Q$'lu Kat 2 öne, yüksek $Q$'lu Kat 1 arkaya</strong> bağlanır ki rezonans tepe noktası ilk op-amp'ı erken doyuma sokmasın.
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 3 — Çift Dereceli Chebyshev Hedef Kazancı ($G_{\\text{hedef}}$) ve Çıkış Bölücüsü ($R_x, R_y$)</div>
+                <div class="math-block">
+                  $$K_{\\text{tot}} = K_1 \\cdot K_2 = 2.6599 \\times 1.5818 = 4.2074$$
+                  $$\\text{Çift Derece } (N=4) \\text{ Chebyshev Hedefi: } G_{\\text{hedef}} = 10^{-a_{\\text{pass}}/20} = 10^{-0.5/20} = 0.94406$$
+                  $$G_A = \\frac{K_{\\text{tot}}}{G_{\\text{hedef}}} = \\frac{4.2074}{0.94406} = 4.4567$$
+                  $$R_x = 4.4567 \\times 10\\text{ k}\\Omega = 44.57\\text{ k}\\Omega, \\qquad R_y = \\frac{4.4567}{4.4567 - 1} \\times 10\\text{ k}\\Omega = 12.89\\text{ k}\\Omega$$
+                  $$\\text{Thevenin Sağlaması: } R_x \\parallel R_y = \\frac{44.57 \\times 12.89}{44.57 + 12.89} = 10.00\\text{ k}\\Omega \\; \\checkmark$$
+                </div>
+                <div class="exam-why">
+                  <strong>⚠️ Çok Kritik Sınav Tuzağı:</strong> Çift dereceli ($N=2,4,6$) Chebyshev Tip I filtrede geçirme bandı tepeleri $0\\text{ dB}$'e çıkarken sonsuz/DC kazancı $-a_{\\text{pass}}$ dB ($0.94406$) seviyesindedir. Eğer $G_{\\text{hedef}} = 1.0$ alırsanız geçirme bandı tepeleri $+0.5\\text{ dB}$ üzerine taşar!
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.2):</strong> $C=10\\text{ nF}$. Kat 1: $R=16.41\\text{ k}\\Omega$, $K_1=2.660$, $R_{B,1}=16.60\\text{ k}\\Omega$. Kat 2: $R=9.50\\text{ k}\\Omega$, $K_2=1.582$, $R_{B,2}=5.82\\text{ k}\\Omega$. Çıkış bölücüsü: $R_x = 44.57\\text{ k}\\Omega$ (E24: $43\\text{ k}\\Omega$), $R_y = 12.89\\text{ k}\\Omega$ (E24: $13\\text{ k}\\Omega$).
+              </div>
+            </div>
+
+            <!-- ÖRNEK 4.3 -->
+            <div class="exam-solution-card accent-green">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.3 • s.107</span>
+                    <span class="book-ex-pill">Butterworth</span>
+                    <span class="book-ex-pill">Bant Geçiren (BP)</span>
+                    <span class="book-ex-pill ok">N = 6 (3 Biquad)</span>
+                  </div>
+                  <h4>📝 Örnek 4.3: 6. Derece Butterworth Bant Geçiren (MFB) Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_3">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{p1} = 1000\\text{ Hz},\\; f_{p2} = 2000\\text{ Hz}$, $f_{s1} = 500\\text{ Hz},\\; f_{s2} = 4000\\text{ Hz}$, $a_{\\text{pass}} = 1.5\\text{ dB}$, $a_{\\text{stop}} = 28.0\\text{ dB}$. $C = 10\\text{ nF}$, kat başına kazanç $G_0 = 2.0$, $R_{\\text{out}} = 10\\text{ k}\\Omega$.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Geometrik Simetri, Bant Genişliği ve Toplam Derece ($N_{\\text{BP}} = 2n = 6$)</div>
+                <div class="math-block">
+                  $$f_0 = \\sqrt{1000 \\times 2000} = 1414.21\\text{ Hz} \\implies \\omega_0 = 8885.77\\text{ rad/s}$$
+                  $$\\text{Simetri: } \\sqrt{500 \\times 4000} = 1414.21\\text{ Hz} = f_0 \\; \\checkmark, \\qquad BW = 2\\pi(1000) = 6283.19\\text{ rad/s}$$
+                  $$r = \\frac{4000 - 500}{2000 - 1000} = 3.50 \\implies n_{\\text{LP}} = 3 \\implies N_{\\text{BP}} = 2 \\times 3 = 6$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $f_0 = 1500\\text{ Hz}$ değil $1414.2\\text{ Hz}$?</strong> Analog filtreler logaritmik frekans ekseninde simetriktir; merkez frekans daima <strong>geometrik ortalama</strong> $\\sqrt{f_{p1} f_{p2}}$ ile hesaplanır!
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — Üç Adet 2. Derece MFB Rezonans Katının ($R_1, R_2, R_3$) Hesabı ($C = 10\\text{ nF}, G_0 = 2.0$)</div>
+                <p>MFB Bant Geçiren formülleri: $R_1 = \\frac{Q}{G_0 \\omega_0 C}$, $R_2 = \\frac{Q}{(2Q^2 - G_0)\\omega_0 C}$, $R_3 = \\frac{2Q}{\\omega_0 C}$.</p>
+                <div class="math-block">
+                  $$\\text{Kat 1 } (\\omega_{0,1} = 8885.8,\\; Q_1 = 1.414): \\; R_1 = 7.96\\text{ k}\\Omega, \\; R_2 = 7.96\\text{ k}\\Omega, \\; R_3 = 31.83\\text{ k}\\Omega$$
+                  $$\\text{Kat 2 } (\\omega_{0,2} = 6542.1,\\; Q_2 = 2.828): \\; R_1 = 21.62\\text{ k}\\Omega, \\; R_2 = 3.09\\text{ k}\\Omega, \\; R_3 = 86.46\\text{ k}\\Omega$$
+                  $$\\text{Kat 3 } (\\omega_{0,3} = 12068.5,\\; Q_3 = 2.828): \\; R_1 = 11.72\\text{ k}\\Omega, \\; R_2 = 1.67\\text{ k}\\Omega, \\; R_3 = 46.87\\text{ k}\\Omega$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 $2Q^2 > G_0$ Güvenlik Kontrolü:</strong> Kat 1'de $2(1.4142)^2 = 4 > 2$, Kat 2 ve 3'te $2(2.8284)^2 = 16 > 2$ sağlandığından tüm $R_2$ dirençleri pozitif ve üretilebilir çıkmıştır.
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 3 — Toplam Kazanç ve Çıkış Bölücüsü ($R_x, R_y$)</div>
+                <div class="math-block">
+                  $$G_{\\text{tot}} = 2.0 \\times 2.0 \\times 2.0 = 8.0 \\implies G_A = 8.0$$
+                  $$R_x = 8.0 \\times 10\\text{ k}\\Omega = 80.0\\text{ k}\\Omega, \\qquad R_y = \\frac{8.0}{8.0 - 1} \\times 10\\text{ k}\\Omega = 11.43\\text{ k}\\Omega$$
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.3):</strong> 3 adet MFB BP katı ($C=10\\text{ nF}$); çıkış bölücüsü $R_x = 80.0\\text{ k}\\Omega$ (E24: $82\\text{ k}\\Omega$), $R_y = 11.43\\text{ k}\\Omega$ (E24: $11\\text{ k}\\Omega$).
+              </div>
+            </div>
+
+            <!-- ÖRNEK 4.4 -->
+            <div class="exam-solution-card accent-purple">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.4 • s.112</span>
+                    <span class="book-ex-pill">Chebyshev I</span>
+                    <span class="book-ex-pill">Bant Söndüren (BS / Notch)</span>
+                    <span class="book-ex-pill ok">N = 6 (3 Twin-Tee)</span>
+                  </div>
+                  <h4>📝 Örnek 4.4: 6. Derece Chebyshev Bant Söndüren (Twin-Tee Çentik) Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_4">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{p1} = 666.67\\text{ Hz},\\; f_{p2} = 1500\\text{ Hz}$, $f_{s1} = 909.09\\text{ Hz},\\; f_{s2} = 1100\\text{ Hz}$, $a_{\\text{pass}} = 1.0\\text{ dB}$, $a_{\\text{stop}} = 40.0\\text{ dB}$, $C = 10\\text{ nF}$, $R_A = 10\\text{ k}\\Omega$.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Çentik Merkez Frekansı ($f_0 = 1000\\text{ Hz}$), Geçiş Oranı ve Derece</div>
+                <div class="math-block">
+                  $$f_0 = \\sqrt{666.67 \\times 1500} = 1000.0\\text{ Hz}, \\qquad \\sqrt{909.09 \\times 1100} = 1000.0\\text{ Hz} \\; (\\text{Tam Simetrik}) \\; \\checkmark$$
+                  $$r = \\frac{BW_{\\text{pass}}}{BW_{\\text{stop}}} = \\frac{1500 - 666.67}{1100 - 909.09} = \\frac{833.33}{190.91} = 4.365 \\implies n_{\\text{LP}} = 3 \\implies N_{\\text{BS}} = 6$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden Bant Söndürende $r = BW_{\\text{pass}} / BW_{\\text{stop}}$?</strong> Bant söndüren filtrede durdurma bandı dar, geçirme bandı aralığı geniştir. $r > 1$ kuralını sağlamak için geniş aralık dar aralığa bölünür!
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — Simetrik Twin-Tee Köprü Elemanlarının Hesabı ($f_0 = 1000\\text{ Hz}, C = 10\\text{ nF}$)</div>
+                <div class="math-block">
+                  $$R = \\frac{1}{2\\pi f_0 C} = \\frac{1}{2\\pi (1000)(10^{-8})} = 15.915\\text{ k}\\Omega, \\qquad R_3 = \\frac{R}{2} = 7.958\\text{ k}\\Omega$$
+                  $$C_1 = C_2 = C = 10\\text{ nF}, \\qquad C_3 = 2C = 20\\text{ nF} \\; (\\text{iki adet } 10\\text{ nF paralel})$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $R, R/2$ ve $C, 2C$ simetrisi şart?</strong> Üst R-C-R kolu ile alt C-R-C kolu tam $f_0 = 1/(2\\pi RC)$ frekansında eşit genlik ve $180^\\circ$ ters fazda toplanarak birbirini sıfırlar ($-\\infty\\text{ dB}$ çentik).
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 3 — Aktif Bootstrapping ($K = 1 - \\frac{1}{4Q}$) ile $Q$ Ayarı</div>
+                <div class="math-block">
+                  $$\\text{Kat 1 } (Q_1 = 0.595): \\quad K_1 = 1 - \\frac{1}{4(0.595)} = 0.580 \\implies R_{B,1} = \\frac{K_1}{1-K_1}R_A = 13.79\\text{ k}\\Omega$$
+                  $$\\text{Kat 2 } (Q_2 = 3.80): \\quad K_2 = 1 - \\frac{1}{4(3.80)} = 0.934 \\implies R_{B,2} = \\frac{0.934}{0.066}\\times 10\\text{ k}\\Omega = 141.98\\text{ k}\\Omega$$
+                  $$\\text{Kat 3 } (Q_3 = 1.90): \\quad K_3 = 1 - \\frac{1}{4(1.90)} = 0.868 \\implies R_{B,3} = \\frac{0.868}{0.132}\\times 10\\text{ k}\\Omega = 65.99\\text{ k}\\Omega$$
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.4):</strong> Twin-Tee köprü: $R = 15.92\\text{ k}\\Omega$ (E24: $16\\text{ k}\\Omega$), $R/2 = 7.96\\text{ k}\\Omega$ ($8.2\\text{ k}\\Omega$), $C = 10\\text{ nF}$, $2C = 20\\text{ nF}$. Bootstrapping: $K_1=0.580, K_2=0.934, K_3=0.868$. <em>(Not: $Q$ arttıkça $K \\to 1$ yaklaşır ve çentik jilet gibi daralır.)</em>
+              </div>
+            </div>
+
+            <!-- ÖRNEK 4.5 -->
+            <div class="exam-solution-card accent-amber">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.5 • s.114</span>
+                    <span class="book-ex-pill">Ters Chebyshev</span>
+                    <span class="book-ex-pill">Alçak Geçiren (LP)</span>
+                    <span class="book-ex-pill ok">N = 5 (Sonlu Sıfırlı)</span>
+                  </div>
+                  <h4>📝 Örnek 4.5: 5. Derece Ters Chebyshev Alçak Geçiren (Sonlu Sıfırlı) Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_5">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{\\text{pass}} = 100\\text{ Hz}$, $f_{\\text{stop}} = 300\\text{ Hz}$, $a_{\\text{pass}} = 1.0\\text{ dB}$, $a_{\\text{stop}} = 60.0\\text{ dB}$, baz kondansatör $C = 100\\text{ nF}$, $R_A = 10\\text{ k}\\Omega$, $R_{\\text{out}} = 10\\text{ k}\\Omega$.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Durdurma Bandı Ölçeklemesi ($\\omega_s$) ve İletim Sıfırları</div>
+                <div class="math-block">
+                  $$\\omega_s = 2\\pi(300) = 1884.96\\text{ rad/s}, \\qquad r = \\frac{300}{100} = 3.0 \\implies N = 5$$
+                  $$\\text{Kat 1 (1. Derece): } b_2 = 0.4593 \\times 1884.96 = 865.77\\text{ rad/s}$$
+                  $$\\text{Kat 2: } \\omega_{z1} = 1982.0\\text{ rad/s}\\; (315.4\\text{ Hz}), \\quad \\omega_{0,2} = 793.38\\text{ rad/s}, \\; Q_2 = 1.766$$
+                  $$\\text{Kat 3: } \\omega_{z2} = 3206.9\\text{ rad/s}\\; (510.4\\text{ Hz}), \\quad \\omega_{0,3} = 835.85\\text{ rad/s}, \\; Q_3 = 0.640$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $\\omega_p$ yerine $\\omega_s$ ile ölçekledik?</strong> Ters Chebyshev prototipinde $\\Omega = 1$ noktası geçirme bandı değil, <strong>durdurma bandı kenarıdır</strong>! Bu yüzden unnormalization adımında tüm kutup ve sıfırlar $\\omega_s = 2\\pi f_{\\text{stop}}$ ile çarpılır. Ayrıca payda $s^2 + \\omega_z^2$ sıfırları olduğu için standart Sallen-Key yerine <strong>Lowpass Notch (Twin-Tee / Bainter)</strong> çentikli biquad kullanılır.
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — Devre Elemanları ($C = 100\\text{ nF}$) ve Çıkış Bölücüsü ($R_x, R_y$)</div>
+                <div class="math-block">
+                  $$\\text{Kat 1 (RC Tampon): } R_1 = \\frac{1}{865.77 \\times 10^{-7}} = 11.55\\text{ k}\\Omega, \\quad K_1 = 1.0$$
+                  $$\\text{Kat 2 (Notch Biquad): } R = \\frac{1}{793.38 \\times 10^{-7}} = 12.60\\text{ k}\\Omega, \\quad K_2 = 1.717$$
+                  $$\\text{Kat 3 (Notch Biquad): } R = \\frac{1}{835.85 \\times 10^{-7}} = 11.96\\text{ k}\\Omega, \\quad K_3 = 1.219$$
+                  $$K_{\\text{tot}} = 2.093 \\implies R_x = 20.93\\text{ k}\\Omega, \\quad R_y = \\frac{2.093}{1.093}\\times 10\\text{ k}\\Omega = 19.15\\text{ k}\\Omega$$
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.5):</strong> Düşük frekans ($100\\text{ Hz}$) nedeniyle büyük direnç çıkmaması için $C = 100\\text{ nF}$ seçilir. Kat 1: $R_1 = 11.55\\text{ k}\\Omega$ ($K_1=1$). Kat 2–3: Twin-Tee / Notch biquad ($R = 12.60\\text{ k}\\Omega, 11.96\\text{ k}\\Omega$). Çıkış bölücüsü: $R_x = 20.93\\text{ k}\\Omega$ (E24: $20\\text{ k}\\Omega$), $R_y = 19.15\\text{ k}\\Omega$ (E24: $20\\text{ k}\\Omega$).
+              </div>
+            </div>
+
+            <!-- ÖRNEK 4.6 -->
+            <div class="exam-solution-card accent-teal">
+              <div class="exam-sol-header">
+                <div>
+                  <div class="book-ex-tags" style="margin: 0 0 4px;">
+                    <span class="book-ex-pill accent">Örnek 4.6 • s.115</span>
+                    <span class="book-ex-pill">Eliptik (Cauer)</span>
+                    <span class="book-ex-pill">Bant Geçiren (BP)</span>
+                    <span class="book-ex-pill ok">N = 6 (Yüksek Seçicilik)</span>
+                  </div>
+                  <h4>📝 Örnek 4.6: 6. Derece Eliptik Bant Geçiren Aktif Devre Tasarımı</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" data-theory-load="ex4_6">⚡ Tasarımcıda Aç</button>
+              </div>
+              <div class="exam-sol-specs">
+                <strong>Verilenler:</strong> $f_{p1} = 250\\text{ Hz},\\; f_{p2} = 400\\text{ Hz}$, $f_{s1} = 100\\text{ Hz},\\; f_{s2} = 1000\\text{ Hz}$, $a_{\\text{pass}} = 1.0\\text{ dB}$, $a_{\\text{stop}} = 60.0\\text{ dB}$, $C = 10\\text{ nF}$, $R_{\\text{out}} = 10\\text{ k}\\Omega$.
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 1 — Merkez Frekansı, Bant Genişliği ve Neden Eliptik?</div>
+                <div class="math-block">
+                  $$f_0 = \\sqrt{250 \\times 400} = 316.23\\text{ Hz} \\implies \\omega_0 = 1986.92\\text{ rad/s}, \\qquad \\sqrt{100 \\times 1000} = 316.23\\text{ Hz} \\; (\\text{Simetrik}) \\; \\checkmark$$
+                  $$BW = 2\\pi(400 - 250) = 942.48\\text{ rad/s}, \\qquad Q_F = \\frac{\\omega_0}{BW} = 2.108, \\qquad n_{\\text{LP}} = 3 \\implies N_{\\text{BP}} = 6$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Neden $60\\text{ dB}$ bastırma için yalnızca $n_{\\text{LP}}=3$ yetti?</strong> Aynı spesifikasyonda Butterworth çok daha yüksek derece isterken, Eliptik yaklaşım hem geçirme hem durdurma bandında eşit dalgalanma ve sonlu iletim sıfırları kullanarak minimum dereceye ($N_{\\text{BP}}=6$, 3 biquad) iner.
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 2 — 3 Aktif Biquad Katının Mimarisi ve Kaskad Sıralama Stratejisi</div>
+                <div class="math-block">
+                  $$\\text{Kat 1 (Merkez Katı): } \\omega_{0,1} = 1986.9\\text{ rad/s}, \\quad Q_1 = 4.21$$
+                  $$\\text{Kat 2 (Alt Yan Kat): } \\omega_{0,2} = 1606.0\\text{ rad/s}, \\quad Q_2 = 7.02$$
+                  $$\\text{Kat 3 (Üst Yan Kat): } \\omega_{0,3} = 2458.2\\text{ rad/s}, \\quad Q_3 = 10.74$$
+                </div>
+                <div class="exam-why">
+                  <strong>💡 Sınavda Sorulan Pratik Kural ($Q > 5$):</strong> Kat 2 ($Q_2 = 7.02$) ve Kat 3 ($Q_3 = 10.74$) yüksek $Q$ değerine sahip olduğundan Equal-Component Sallen-Key ($K = 3 - 1/Q \\approx 2.91$) kritik osilasyon sınırına ($K=3$) çok yaklaşır. Bu nedenle <strong>MFB / Bainter</strong> çentikli biquad tercih edilir ve gürültü/doyum dengesi için katlar <strong>düşük $Q$'dan yüksek $Q$'ya ($Q_1 \\to Q_2 \\to Q_3$)</strong> sıralanır.
+                </div>
+              </div>
+              <div class="exam-step">
+                <div class="exam-step-title">Adım 3 — Kazanç Kalibrasyonu ($G_0 = 2.0/\\text{kat}$) ve Çıkış Bölücüsü</div>
+                <div class="math-block">
+                  $$G_{\\text{tot}} = 2.0^3 = 8.0 \\implies G_A = 8.0 \\implies R_x = 80.0\\text{ k}\\Omega, \\quad R_y = \\frac{8.0}{7.0}\\times 10\\text{ k}\\Omega = 11.43\\text{ k}\\Omega$$
+                </div>
+              </div>
+              <div class="exam-answer-box">
+                <strong>✅ Sınav Cevap Özeti (Örnek 4.6):</strong> $f_0 = 316.23\\text{ Hz}$, $N_{\\text{BP}} = 6$ (3 adet 2. derece kat, düşük $Q$'dan yüksek $Q$'ya sıralı), çıkış bölücüsü $R_x = 80.0\\text{ k}\\Omega$ (E24: $82\\text{ k}\\Omega$), $R_y = 11.43\\text{ k}\\Omega$ (E24: $11\\text{ k}\\Omega$). Yukarıdaki <strong>"⚡ Tasarımcıda Aç"</strong> butonuna basarak tüm kat değerlerini ve canlı Bode eğrisini anında inceleyebilirsiniz.
+              </div>
+            </div>
+          `
+        },
+        {
+          id: 'ch4-examples',
+          title: '4.9 Kitaptaki Tüm Aktif Devre Örneklerini Canlı Tasarımcıda & Şematikte Aç (Örnek 4.1 - 4.6)',
+          content: `
+            <p>Yukarıda adım adım çözümünü çalıştığınız 6 kitap örneğini aşağıdaki kartlardan tek tıkla <strong>İnteraktif Filtre Tasarımcısı</strong> veya <strong>Devre Şematiği &amp; BOM</strong> ekranına yükleyip canlı olarak deneyebilirsiniz:</p>
             <div class="theory-examples-grid" id="ch4ExamplesContainer"></div>
           `
         }

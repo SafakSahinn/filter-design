@@ -102,7 +102,7 @@ Ardından tarayıcıda açın: `http://localhost:4173`
 - **Ana Dal (Branch):** `main`
 - **Canlı Yayın (GitHub Pages):** `https://safaksahinn.github.io/filter-design/`
 - **Yayınlama Yöntemi:** `main` dalına `git push origin main` yapıldığında GitHub Pages statik dosyaları otomatik olarak yayınlar (ayrı bir CI/CD build workflow'u veya npm paketi yoktur). `gh api repos/SafakSahinn/filter-design/pages` ile **doğrulandı**: `build_type: legacy`, kaynak `main` dalı kök dizini (`/`), durum `built`, `https_enforced: true`.
-- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=13`, `filter-engine.js?v=20261208_v6`, `monte-carlo-modal.js?v=20261208_v10`, `app.js?v=20261208_v12` vb.).
+- **Önbellek Kırma (Cache-Busting):** `index.html` içindeki `<link rel="stylesheet" href="style.css?v=...">` ve `<script src="...?v=...">` sorgu parametreleri önemli değişikliklerden sonra elle artırılır (şu an `style.css?v=14`, `book-content.js?v=20261210_v11`, `filter-engine.js?v=20261208_v6`, `monte-carlo-modal.js?v=20261208_v10`, `app.js?v=20261210_v13` vb.).
 
 ---
 
@@ -142,13 +142,20 @@ Son işlevsel commit: `3a950fb` (`docs & fix: complete Chapters 1-4 worked examp
 8. **Monte Carlo HPF & Çoklu Topoloji Yayılım Düzeltmesi (`b202fed`):**
    - *Neden:* `monte-carlo-modal.js` kesim frekansını yalnızca soldan sağa (`mags[0] - 3 dB`) taradığı için Highpass filtrelerde hiç eşik bulamayıp `1000 Hz — 1000 Hz` (`±0.0 Hz`) gösteriyordu; ayrıca 1. derece katlarda `b2` karesini alıyor ve `highpass_1st`, `notch_lowpass`, `bandpass_2nd`, `notch_bandstop` ile `overallGain` hesaplamıyordu.
    - *Çözüm:* Tüm 1. ve 2. derece katlar için doğru bileşen pertürbasyonu ve tam transfer fonksiyonu genlik hesabı (`overallGain` dahil) eklendi. Log-lineer interpolasyonla tip-duyarlı kesim/merkez frekansı ölçümü (LP soldan sağa, HP sağdan sola, BP geometrik merkez, BS çentik minimumu) ve `rad/s` birim desteği eklendi. Tarayıcıda LP ve HP modlarında canlı doğrulandı (`0` konsol hatası, `0` KaTeX hatası).
-9. **Eğitim & Konu Anlatımı Okuma/Çalışma Deneyimi Yenilemesi (`2026-12-08`):**
+9. **Eğitim & Konu Anlatımı Okuma/Çalışma Deneyimi Yenilemesi (`059f41c`):**
    - *Neden:* Bölüm 1–4 içerikleri tam genişlikte uzun satırlarla ve içindekiler/ilerleme takibi olmadan listeleniyordu; `.theory-card p` soluk/küçük metin olarak görünüyordu ve uzun bölümlerde konu/örnek/formül ayrımı zordu.
    - *Çözüm:* `style.css` ve `app.js` içinde akademik çalışma okuyucusu kuruldu:
      - Üstte 4 bölümlük ilerleme rozetli hızlı geçiş sekmeleri, tahmini okuma süresi + ilerleme çubuklu Bölüm Hero kartı.
      - **Çalışma Çubuğu:** `📖 Tam Metin`, `📐 Formül & Özet` (formül kutularını öne çıkarır), `📝 Çözümlü Örnekler` (örnek/sınav bölümlerini odaklar), `A- / A / A+` yazı boyutu (`localStorage`), `Tümünü Daralt/Aç` ve doğrudan `🎓 Quiz` düğmesi.
      - Masaüstünde sağda sabit (`position: sticky`) **İçindekiler + Scrollspy** paneli (dar ekranlarda açılır `<details>`), sol kolonda ideal okuma genişliği (`max-width: 840px`), `15.5px / 1.78` satır aralığı, belirgin sol vurgulu `.math-block` formül kutuları, bölüm bazlı **`✓ Çalıştım`** ilerleme işaretleme (`localStorage`), daraltılabilir alt konu kartları, Türkçe rozetli kitap örneği kartları ve yüzen `↑ Yukarı` düğmesi.
      - Tüm 4 bölümde (`ch1`–`ch4`) canlı tarayıcı doğrulaması yapıldı (`0` konsol hatası, `0` başarısız ağ isteği, `0` `.katex-error`, viewport scroll kilidi korundu).
+10. **Bölüm 4 Sınav Hazırlık & Kitap Örneklerinin Adım Adım Çözümleri (`2026-12-10`):**
+    - *Neden:* Bölüm 4 içindeki Örnek 4.1–4.6 çözümleri yalnızca pop-up modal içinde yer alıyordu; kullanıcı sınav çalışmasını doğrudan Bölüm 4 sayfasından adım adım takip etmek istedi.
+    - *Çözüm:* `book-content.js` içine **4.8 Sınav Hazırlık: Formül Özet Tablosu & Kitap Örneklerinin Adım Adım Çözümleri (Örnek 4.1 – 4.6)** bölümü eklendi:
+      - Tüm Bölüm 4 topolojileri için tek bakışta **Sınav Formülleri Karşılaştırma Tablosu** (kararlılık şartları ve sınav tuzaklarıyla).
+      - **5 Altın Adımlı Çözüm Planı** (`.exam-roadmap-grid`).
+      - **Örnek 4.1 – 4.6** için motor değerleriyle tam tutarlı adım adım matematiksel çözümler (Örnek 4.1'de $a_p=1\\text{ dB}$ için $R_{\\text{çember}}=1.1447$, Örnek 4.2'de çift derece Chebyshev için $G_{\\text{hedef}}=10^{-0.5/20}=0.9441$, Örnek 4.3 MFB BP, Örnek 4.4 Twin-Tee BS, Örnek 4.5 Ters Chebyshev sonlu sıfırlar, Örnek 4.6 Eliptik BP yüksek-$Q$ kaskad sıralaması), her adımda **💡 Neden?** gerekçesi, **✅ Sınav Cevap Özeti** ve tek tıkla **`⚡ Tasarımcıda Aç`** düğmesi (`app.js` genel `[data-theory-load]` bağlaması).
+      - Canlı tarayıcıda `#/ch4` üzerinde 617 KaTeX öğesi `0` `.katex-error`, `0` konsol hatası ve `📝 Çözümlü Örnekler` modu ile doğrulandı.
 
 ---
 

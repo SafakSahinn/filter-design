@@ -2558,14 +2558,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         container.innerHTML = exHtml;
 
-        container.querySelectorAll('[data-theory-load]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const exId = btn.getAttribute('data-theory-load');
-            const targetEx = BookExamples.find(e => e.id === exId);
-            if (targetEx) loadBookExample(targetEx);
-          });
-        });
-
         // Wire up Chapter 4 Circuit Modal direct open
         container.querySelectorAll('[data-circuit-open-ex]').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -2602,6 +2594,17 @@ document.addEventListener('DOMContentLoaded', () => {
           });
         });
       }
+    }
+
+    // Wire up all "Open in Designer" example buttons across the entire chapter (including inline worked solutions)
+    if (typeof BookExamples !== 'undefined') {
+      els.theoryBody.querySelectorAll('[data-theory-load]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const exId = btn.getAttribute('data-theory-load');
+          const targetEx = BookExamples.find(e => e.id === exId);
+          if (targetEx) loadBookExample(targetEx);
+        });
+      });
     }
 
     // Trigger KaTeX rendering on math blocks if KaTeX is present

@@ -2209,6 +2209,132 @@ body {
   line-height: 1.68;
 }
 
+/* Chapter Exam-Focused Worked Solutions & Roadmap */
+.exam-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 14px 0 20px;
+}
+
+.exam-roadmap-step {
+  background: #f8faff;
+  border: 1px solid rgba(61, 90, 254, 0.18);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-roadmap-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.exam-roadmap-step strong {
+  font-size: 13px;
+  color: var(--text-h);
+  line-height: 1.35;
+}
+
+.exam-roadmap-step span {
+  font-size: 12px;
+  color: #4b4a46;
+  line-height: 1.5;
+}
+
+.exam-solution-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  margin: 18px 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.exam-solution-card.accent-red { border-left-color: #ef4444; }
+.exam-solution-card.accent-green { border-left-color: #10b981; }
+.exam-solution-card.accent-purple { border-left-color: #8b5cf6; }
+.exam-solution-card.accent-amber { border-left-color: #f59e0b; }
+.exam-solution-card.accent-teal { border-left-color: #0ea5e9; }
+
+.exam-sol-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.exam-sol-header h4 {
+  margin: 4px 0 0 !important;
+  font-size: 16px !important;
+  color: var(--text-h);
+}
+
+.exam-sol-specs {
+  background: #fafaf9;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: calc(var(--theory-font-size, 15.5px) - 1px);
+  line-height: 1.68;
+  color: #2b2a27;
+}
+
+.exam-step {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: #fcfcfb;
+  border: 1px solid rgba(55, 53, 47, 0.09);
+  border-radius: var(--radius);
+}
+
+.exam-step-title {
+  font-size: calc(var(--theory-font-size, 15.5px) - 0.5px);
+  font-weight: 700;
+  color: var(--text-h);
+  margin-bottom: 6px;
+}
+
+.exam-why {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: rgba(61, 90, 254, 0.05);
+  border-left: 3px solid var(--accent);
+  font-size: calc(var(--theory-font-size, 15.5px) - 1.5px);
+  line-height: 1.65;
+  color: #363532;
+}
+
+.exam-answer-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(47, 158, 110, 0.08);
+  border: 1px solid rgba(47, 158, 110, 0.28);
+  font-size: calc(var(--theory-font-size, 15.5px) - 1.2px);
+  line-height: 1.68;
+  color: #164e36;
+}
+
 @media (max-width: 680px) {
   .theory-section-head {
     padding: 14px 16px;
