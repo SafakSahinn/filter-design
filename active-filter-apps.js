@@ -249,6 +249,76 @@ const ActiveFilterApps = (() => {
     };
   }
 
+  function computeGicLab(params, eng) {
+    const E = eng || getEngine();
+    const { elems, opIdeal, gbwHz, polarity } = params;
+    const freqs = E.logspace(10, 1e6, 400);
+    const idealInfo = E.gicIdealZin(elems);
+    const idealDb = [];
+    const idealPh = [];
+    for (const f of freqs) {
+      const pt = E.gicIdealZinAt(elems, f);
+      idealDb.push(pt.db);
+      idealPh.push(pt.ph);
+    }
+    const op = opIdeal ? { ideal: true } : { ideal: false, gbwHz, A0: 1e6 };
+    const liveBuild = E.buildGicImpedance(elems, op, polarity);
+    const mna = E.acZin(liveBuild.ckt, freqs);
+    return {
+      freqs,
+      idealInfo,
+      ideal: { db: idealDb, ph: idealPh },
+      mna
+    };
+  }
+
+  function computeGicLabStability(params, eng) {
+    const E = eng || getEngine();
+    const { elems, opIdeal, gbwHz } = params;
+    // Always evaluate stability with finite GBW (ideal op-amp hides polarity instability)
+    const testGbw = opIdeal ? 1e6 : gbwHz;
+    const { n, K } = E.gicIdealZin(elems);
+
+    // Select a passive driver whose ideal closed-loop pole is real and negative
+    let drive = null;
+    let driveDesc = '';
+    if (n === 1 || n === 0 || n === -1) {
+      drive = { Rs: 1e3 };
+      driveDesc = `Test: ${fmtR(1e3)} seri direnç ile sürüldü`;
+    } else if (n === -2) {
+      const D = 1 / K;
+      const Cval = D / (2 * 100e-6); // ideal tau = D / (Cs + CL) = 100 us
+      drive = { Cs: Cval, CL: Cval };
+      driveDesc = `Test: Cs = ${fmtC(Cval)} seri, CL = ${fmtC(Cval)} paralel kondansatörle sürüldü (Bruton)`;
+    } else {
+      // n = 2 (FDNC) or n = -3: no damped passive R/C driver
+      return { undefinedTest: true, gbwHz: testGbw, drive: null, driveDesc: '', std: null, swap: null };
+    }
+
+    const op = { ideal: false, gbwHz: testGbw, A0: 1e6 };
+    const tStop = 2e-3;
+    const h = 0.2e-6;
+    const rail = 15;
+    const src = (t) => (t >= 10e-6 ? 0.1 : 0);
+    const out = { undefinedTest: false, gbwHz: testGbw, drive, driveDesc };
+    for (const pol of ['std', 'swap']) {
+      const b = E.buildGicImpedance(elems, op, pol, { drive });
+      const tr = E.transient(b.ckt, b.out, src, tStop, h, rail);
+      const railed = !tr || tr.railed;
+      const growing = tr ? (!tr.railed && detectGrowth(tr.v)) : false;
+      let vmax = NaN;
+      if (tr && tr.v.length) {
+        vmax = 0;
+        for (let i = 0; i < tr.v.length; i++) {
+          const a = Math.abs(tr.v[i]);
+          if (a > vmax) vmax = a;
+        }
+      }
+      out[pol] = { stable: !(railed || growing), railed, growing, vmax };
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------------------
   // Canvas 2D Plotter (devicePixelRatio aware, log/linear axes, auto-scale)
   // ---------------------------------------------------------------------------
@@ -945,6 +1015,37 @@ const ActiveFilterApps = (() => {
     return `<svg viewBox="0 0 495 365" xmlns="http://www.w3.org/2000/svg" class="afa-svg">${s}</svg>`;
   }
 
+  function renderGicLabSvg(elems, polarity) {
+    const wrong = polarity === 'swap';
+    const xChain = 175;
+    const yTop = 42;
+    let s = '';
+
+    // Input port terminal connected to node n1
+    s += svgWire([[58, yTop], [xChain, yTop]], '#3d5afe', 1.8);
+    s += svgTerminal(58, yTop, '#3d5afe');
+    s += svgLabel(48, yTop + 4, 'Zin', { anchor: 'end', size: 11.5, weight: 700, fill: '#3d5afe' });
+    s += svgLabel(96, yTop - 8, 'Giriş portu', { anchor: 'middle', size: 9.5, weight: 600, fill: '#787774' });
+
+    s += drawGicChain({
+      x: xChain,
+      y1: yTop,
+      step: 56,
+      opNames: ['A1', 'A2'],
+      topLabelsA: ['+', '−'],
+      topLabelsB: ['+', '−'],
+      wrong,
+      wrongText: 'Ters kutup düzeni',
+      elems: elems.map((el, i) => ({
+        kind: el.kind,
+        name: (el.kind === 'C' ? 'C' : 'R') + (i + 1),
+        value: el.kind === 'C' ? fmtC(el.value) : fmtR(el.value)
+      }))
+    });
+
+    return `<svg viewBox="0 0 365 352" xmlns="http://www.w3.org/2000/svg" class="afa-svg">${s}</svg>`;
+  }
+
   function renderFdnrSvg(design, withRb, polarity) {
     const wrong = polarity === 'wrong';
     const yTop = 52;
@@ -1131,8 +1232,21 @@ const ActiveFilterApps = (() => {
   // ---------------------------------------------------------------------------
   // Module state
   // ---------------------------------------------------------------------------
+  const GIC_LAB_PRESETS = [
+    { id: 'ind2', label: 'Bobin (Z2=C)', kinds: ['R', 'C', 'R', 'R', 'R'] },
+    { id: 'ind4', label: 'Bobin (Z4=C)', kinds: ['R', 'R', 'R', 'C', 'R'] },
+    { id: 'fdnr13', label: 'FDNR (Z1=Z3=C)', kinds: ['C', 'R', 'C', 'R', 'R'] },
+    { id: 'fdnr35', label: 'FDNR (Z3=Z5=C)', kinds: ['R', 'R', 'C', 'R', 'C'] },
+    { id: 'allr', label: 'Hepsi R', kinds: ['R', 'R', 'R', 'R', 'R'] }
+  ];
+
+  function makeGicLabElems(kinds) {
+    return kinds.map(k => ({ kind: k, value: k === 'C' ? 10e-9 : 10e3 }));
+  }
+
   const DEFAULTS = {
     gic: { f0: 1000, Q: 5, C: 10e-9, opIdeal: false, gbwHz: 0.8e6, polarity: 'correct' },
+    gicLab: { elems: makeGicLabElems(['R', 'C', 'R', 'R', 'R']), opIdeal: false, gbwHz: 1e6, polarity: 'std' },
     fdnr: { fc: 1000, C: 10e-9, withRb: true, opIdeal: false, gbwHz: 0.8e6, polarity: 'correct' },
     ota: { iabc: 150.9e-6, C: 10e-9, Rp3: 314 }
   };
@@ -1147,6 +1261,12 @@ const ActiveFilterApps = (() => {
   const state = {
     activeTab: 'gic',
     gic: { ...DEFAULTS.gic },
+    gicLab: {
+      elems: DEFAULTS.gicLab.elems.map(e => ({ ...e })),
+      opIdeal: DEFAULTS.gicLab.opIdeal,
+      gbwHz: DEFAULTS.gicLab.gbwHz,
+      polarity: DEFAULTS.gicLab.polarity
+    },
     fdnr: { ...DEFAULTS.fdnr },
     ota: { ...DEFAULTS.ota }
   };
@@ -1156,6 +1276,7 @@ const ActiveFilterApps = (() => {
   let rafId = null;
   let tranTimer = null;
   let qCurveTimer = null;
+  let gicLabStabTimer = null;
 
   // Cached computation results for smooth redraw on resize
   const cache = {
@@ -1163,6 +1284,8 @@ const ActiveFilterApps = (() => {
     gicTran: null,
     gicQKey: '',
     gicQCurve: null,
+    gicLab: null,
+    gicLabStab: null,
     fdnr: null,
     fdnrTran: null,
     ota: null
@@ -1530,6 +1653,11 @@ const ActiveFilterApps = (() => {
         color: var(--danger);
         border: 1px solid rgba(235, 87, 87, 0.45);
       }
+      .afa-badge-neutral {
+        background: var(--panel);
+        color: var(--muted);
+        border: 1px solid var(--border);
+      }
       .afa-warn-banner {
         background: rgba(234, 179, 8, 0.12);
         border: 1px solid rgba(234, 179, 8, 0.42);
@@ -1582,6 +1710,72 @@ const ActiveFilterApps = (() => {
         font-weight: 700;
         color: var(--text-h);
         margin: 10px 0 4px;
+      }
+      .afa-lab-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        margin-bottom: 12px;
+      }
+      .afa-lab-row {
+        display: grid;
+        grid-template-columns: 28px 66px 1fr 78px;
+        align-items: center;
+        gap: 8px;
+      }
+      .afa-lab-zname {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-h);
+      }
+      .afa-lab-rc {
+        display: inline-flex;
+        gap: 3px;
+      }
+      .afa-lab-rc-btn {
+        width: 30px;
+        padding: 3px 0;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        border-radius: 5px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+      .afa-lab-rc-btn.active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+      .afa-lab-zval {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--accent);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .afa-lab-stab-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .afa-danger-banner {
+        margin-top: 8px;
+        background: rgba(235, 87, 87, 0.10);
+        border: 1px solid rgba(235, 87, 87, 0.42);
+        border-left: 4px solid var(--danger);
+        border-radius: 6px;
+        padding: 8px 11px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #991b1b;
       }
       @media (max-width: 900px) {
         .afa-intro-grid,
@@ -1762,6 +1956,90 @@ const ActiveFilterApps = (() => {
           <li><strong>Ne görüyorum?</strong> Antoniou GIC'te f0 değeri GBW'ye karşı çok dayanıklıdır (30 kHz'de bile −0.74% sapma), ancak sonlu GBW'nin faz gecikmesi eşdeğer bobinde negatif kayıp yaratarak Q'yu hızla büyütür (+505% @ 30 kHz).</li>
           <li><strong>Kararlılık sınırı:</strong> Bu paneldeki tek kutuplu op-amp modeli (GBW = 0.8 MHz, Q = 5) ile devre ≈30 kHz civarında kararsızlaşır; "GBW Etkisi" grafiğinde kırmızı bölge. LTspice'ın 30 kHz noktası (Q = 30.27) bu sınırın hemen kıyısındadır: yalnız AC analizi kararlılığı kanıtlamaz, o noktada transient kontrolü şarttır.</li>
         </ul>
+      </div>
+
+      <div class="afa-card" id="afaGicLabCard">
+        <div class="afa-card-head">
+          <span class="afa-card-title">Eleman Seçimi Laboratuvarı</span>
+        </div>
+
+        <div class="afa-simple-box" style="margin-bottom:12px;">
+          <div class="afa-simple-title">Basitçe</div>
+          Antoniou GIC'te hangi Z elemanının kondansatör (C), hangisinin direnç (R) seçildiği giriş empedansındaki s'nin kuvvetini doğrudan değiştirir. Aynı devre yalnızca eleman seçimiyle bobin, FDNR, kondansatör, direnç ya da daha yüksek dereceli bir empedansa dönüşebilir; ancak hangi op-amp kutup düzeninin kararlı olduğu da bu seçime bağlıdır.
+        </div>
+
+        <div class="afa-chips" id="afaGicLabPresets">
+          ${GIC_LAB_PRESETS.map((p, idx) => `<button type="button" class="afa-chip${idx === 0 ? ' active' : ''}" data-preset="${p.id}">${p.label}</button>`).join('')}
+        </div>
+
+        <div class="afa-two-col" style="margin-bottom:14px;">
+          <div>
+            <div class="afa-lab-rows" id="afaGicLabElems">
+              ${[0, 1, 2, 3, 4].map(i => `
+                <div class="afa-lab-row" data-zidx="${i}">
+                  <span class="afa-lab-zname">Z${i + 1}</span>
+                  <div class="afa-lab-rc">
+                    <button type="button" class="afa-lab-rc-btn" data-idx="${i}" data-kind="R">R</button>
+                    <button type="button" class="afa-lab-rc-btn" data-idx="${i}" data-kind="C">C</button>
+                  </div>
+                  <input type="range" class="afa-slider" id="afaGicLabSlider${i}" data-idx="${i}" min="0" max="1000" step="1" />
+                  <span class="afa-lab-zval" id="afaGicLabVal${i}">10.00 kΩ</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="afa-ctrl-row">
+              <div class="afa-ctrl-label"><span>Op-Amp Modeli</span></div>
+              <div class="afa-seg-group" id="afaGicLabOpMode">
+                <button type="button" class="afa-seg-btn" data-ideal="1">İdeal</button>
+                <button type="button" class="afa-seg-btn active" data-ideal="0">Sonlu GBW</button>
+              </div>
+            </div>
+
+            <div class="afa-ctrl-row">
+              <div class="afa-ctrl-label"><span>Op-Amp GBW</span><span class="afa-val" id="afaGicLabGbwVal">1.00 MHz</span></div>
+              <input type="range" class="afa-slider" id="afaGicLabGbw" min="0" max="1000" step="1" />
+              <div class="afa-hint">A0 = 10⁶ (İdeal modelde devre dışı; kararlılık testi her zaman sonlu GBW ile yapılır)</div>
+            </div>
+
+            <div class="afa-ctrl-row" style="margin-bottom:0;">
+              <div class="afa-ctrl-label"><span>Op-Amp Kutup Düzeni</span></div>
+              <div class="afa-seg-group" id="afaGicLabPolarity">
+                <button type="button" class="afa-seg-btn active" data-pol="std">Standart (A1: +n1/−n3)</button>
+                <button type="button" class="afa-seg-btn afa-danger-active" data-pol="swap">Ters</button>
+              </div>
+            </div>
+
+            <div class="afa-design-lines" id="afaGicLabResult"></div>
+
+            <div class="afa-lab-stab-row" id="afaGicLabStabRow">
+              <span class="afa-badge afa-badge-ok" id="afaGicLabStabStd">Standart: hesaplanıyor…</span>
+              <span class="afa-badge afa-badge-danger" id="afaGicLabStabSwap">Ters: hesaplanıyor…</span>
+              <span class="afa-hint" id="afaGicLabStabNote" style="margin-top:0;"></span>
+            </div>
+            <div class="afa-hint" id="afaGicLabStabUndefinedNote" style="display:none; margin-top:6px;">
+              Bu tür için basit bir R/C sürücüyle sönümlü test devresi kurulamıyor; kararlılık gösterilmiyor.
+            </div>
+            <div class="afa-danger-banner" id="afaGicLabUnstableWarn" style="display:none;"></div>
+          </div>
+
+          <div class="afa-svg-wrap" id="afaGicLabSvgWrap"></div>
+        </div>
+
+        <div class="afa-plots-grid">
+          <div class="afa-plot-card">
+            <div class="afa-plot-head">
+              <span class="afa-plot-title">Giriş Empedansı Genliği |Z_in|</span>
+            </div>
+            <canvas class="afa-canvas" id="afaGicLabMagCanvas"></canvas>
+          </div>
+          <div class="afa-plot-card">
+            <div class="afa-plot-head">
+              <span class="afa-plot-title">Giriş Empedansı Fazı ∠Z_in</span>
+            </div>
+            <canvas class="afa-canvas" id="afaGicLabPhCanvas"></canvas>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -2090,6 +2368,7 @@ const ActiveFilterApps = (() => {
     });
 
     bindGicControls();
+    bindGicLabControls();
     bindFdnrControls();
     bindOtaControls();
 
@@ -2133,6 +2412,7 @@ const ActiveFilterApps = (() => {
     rafId = requestAnimationFrame(() => {
       rafId = null;
       if (tab === 'gic') updateGic(opts);
+      else if (tab === 'gicLab') updateGicLab(opts);
       else if (tab === 'fdnr') updateFdnr(opts);
       else if (tab === 'ota') updateOta();
     });
@@ -2215,6 +2495,103 @@ const ActiveFilterApps = (() => {
       const pf0 = Number(ch.getAttribute('data-f0'));
       const isMatch = nearRel(s.f0, pf0, 0.01) && nearRel(s.Q, 5, 0.01) && nearRel(s.C, 10e-9, 0.01) && !s.opIdeal && nearRel(s.gbwHz, 0.8e6, 0.02) && s.polarity === 'correct';
       ch.classList.toggle('active', isMatch);
+    });
+  }
+
+  function gicLabRange(kind) {
+    return kind === 'C' ? [100e-12, 10e-6] : [100, 1e6];
+  }
+
+  function syncGicLabPresetHighlight() {
+    const s = state.gicLab;
+    overlay.querySelectorAll('#afaGicLabPresets .afa-chip').forEach(ch => {
+      const preset = GIC_LAB_PRESETS.find(p => p.id === ch.getAttribute('data-preset'));
+      const match = preset && preset.kinds.every((k, i) => {
+        const el = s.elems[i];
+        const defVal = k === 'C' ? 10e-9 : 10e3;
+        return el.kind === k && nearRel(el.value, defVal, 0.02);
+      });
+      ch.classList.toggle('active', !!match);
+    });
+  }
+
+  function syncGicLabInputs() {
+    const s = state.gicLab;
+    s.elems.forEach((el, i) => {
+      const [lo, hi] = gicLabRange(el.kind);
+      const sl = overlay.querySelector('#afaGicLabSlider' + i);
+      if (sl) sl.value = valToSlider(el.value, lo, hi);
+      overlay.querySelectorAll(`#afaGicLabElems .afa-lab-rc-btn[data-idx="${i}"]`).forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-kind') === el.kind);
+      });
+    });
+    const gbwEl = overlay.querySelector('#afaGicLabGbw');
+    if (gbwEl) {
+      gbwEl.value = valToSlider(s.gbwHz, 100e3, 10e6);
+      gbwEl.disabled = s.opIdeal;
+    }
+    overlay.querySelectorAll('#afaGicLabOpMode .afa-seg-btn').forEach(b => {
+      b.classList.toggle('active', (b.getAttribute('data-ideal') === '1') === s.opIdeal);
+    });
+    overlay.querySelectorAll('#afaGicLabPolarity .afa-seg-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-pol') === s.polarity);
+    });
+    syncGicLabPresetHighlight();
+  }
+
+  function bindGicLabControls() {
+    overlay.querySelectorAll('#afaGicLabPresets .afa-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const preset = GIC_LAB_PRESETS.find(p => p.id === chip.getAttribute('data-preset'));
+        if (!preset) return;
+        state.gicLab.elems = makeGicLabElems(preset.kinds);
+        syncGicLabInputs();
+        updateGicLab({ immediateStab: true });
+      });
+    });
+
+    overlay.querySelectorAll('#afaGicLabElems .afa-lab-rc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        const kind = btn.getAttribute('data-kind');
+        if (state.gicLab.elems[idx].kind === kind) return;
+        state.gicLab.elems[idx] = { kind, value: kind === 'C' ? 10e-9 : 10e3 };
+        syncGicLabInputs();
+        updateGicLab({ immediateStab: true });
+      });
+    });
+
+    for (let i = 0; i < 5; i++) {
+      const sl = overlay.querySelector('#afaGicLabSlider' + i);
+      if (!sl) continue;
+      sl.addEventListener('input', (e) => {
+        const el = state.gicLab.elems[i];
+        const [lo, hi] = gicLabRange(el.kind);
+        el.value = sliderToVal(e.target.value, lo, hi);
+        syncGicLabPresetHighlight();
+        scheduleUpdate('gicLab', { debounceStab: true });
+      });
+    }
+
+    overlay.querySelectorAll('#afaGicLabOpMode .afa-seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.gicLab.opIdeal = btn.getAttribute('data-ideal') === '1';
+        syncGicLabInputs();
+        updateGicLab({ immediateStab: true });
+      });
+    });
+
+    overlay.querySelector('#afaGicLabGbw').addEventListener('input', (e) => {
+      state.gicLab.gbwHz = sliderToVal(e.target.value, 100e3, 10e6);
+      scheduleUpdate('gicLab', { debounceStab: true });
+    });
+
+    overlay.querySelectorAll('#afaGicLabPolarity .afa-seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.gicLab.polarity = btn.getAttribute('data-pol');
+        syncGicLabInputs();
+        updateGicLab({ immediateStab: false, reuseStab: true });
+      });
     });
   }
 
@@ -2576,6 +2953,180 @@ const ActiveFilterApps = (() => {
     });
   }
 
+  // --- GIC Element Selection Lab ---
+  function formatGicLabFormula(elems) {
+    const num = [];
+    const den = [];
+    for (const i of [0, 2, 4]) {
+      if (elems[i].kind === 'R') num.push('R' + (i + 1));
+      else den.push('sC' + (i + 1));
+    }
+    for (const i of [1, 3]) {
+      if (elems[i].kind === 'R') den.push('R' + (i + 1));
+      else num.push('sC' + (i + 1));
+    }
+    const numStr = num.length ? num.join('·') : '1';
+    if (!den.length) return `Z1·Z3·Z5/(Z2·Z4) = ${numStr}`;
+    const denStr = den.length === 1 ? den[0] : `(${den.join('·')})`;
+    return `Z1·Z3·Z5/(Z2·Z4) = ${numStr}/${denStr}`;
+  }
+
+  function formatGicLabMeta(info) {
+    const { n, K, kind } = info;
+    const sup = { '-3': '⁻³', '-2': '⁻²', '-1': '⁻¹', '0': '⁰', '1': '¹', '2': '²' }[String(n)] || `^${n}`;
+    const slope = (n * 20 > 0 ? '+' : '') + (n * 20) + ' dB/dek';
+    let kindTr = 'Diğer (s⁻³)';
+    let eqText = `K = ${sig4(K)} Ω·s⁻³`;
+    if (kind === 'inductor') {
+      kindTr = 'Bobin';
+      eqText = `L = ${fmtL(K)}`;
+    } else if (kind === 'fdnr') {
+      kindTr = 'FDNR';
+      eqText = `D = ${sig4(1 / K)} F·s`;
+    } else if (kind === 'capacitor') {
+      kindTr = 'Kondansatör';
+      eqText = `C_eq = ${fmtC(1 / K)}`;
+    } else if (kind === 'resistor') {
+      kindTr = 'Direnç';
+      eqText = `R_eq = ${fmtR(K)}`;
+    } else if (kind === 'fdnc') {
+      kindTr = 'FDNC';
+      eqText = `K = ${sig4(K)} Ω·s²`;
+    }
+    return { sPow: `s${sup}`, kindTr, eqText, slope };
+  }
+
+  function updateGicLab(opts = {}) {
+    const E = getEngine();
+    if (!E || !overlay) return;
+    const s = state.gicLab;
+
+    // Live element and GBW labels
+    s.elems.forEach((el, i) => {
+      const vEl = overlay.querySelector('#afaGicLabVal' + i);
+      if (vEl) vEl.textContent = el.kind === 'C' ? fmtC(el.value) : fmtR(el.value);
+    });
+    const gbwVal = overlay.querySelector('#afaGicLabGbwVal');
+    if (gbwVal) gbwVal.textContent = s.opIdeal ? '∞ (İdeal)' : (s.gbwHz / 1e6).toFixed(2) + ' MHz';
+
+    const res = computeGicLab(s, E);
+    cache.gicLab = res;
+
+    // Live result summary
+    const formula = formatGicLabFormula(s.elems);
+    const meta = formatGicLabMeta(res.idealInfo);
+    const resEl = overlay.querySelector('#afaGicLabResult');
+    if (resEl) {
+      resEl.innerHTML =
+        `${formula}<br>` +
+        `Kuvvet: <strong>${meta.sPow}</strong> (n = ${res.idealInfo.n >= 0 ? '+' : ''}${res.idealInfo.n})  |  Tür: <strong>${meta.kindTr}</strong><br>` +
+        `Eşdeğer: <strong>${meta.eqText}</strong>  |  Beklenen |Z| eğimi: <strong>${meta.slope}</strong>`;
+    }
+
+    // Live schematic
+    const svgWrap = overlay.querySelector('#afaGicLabSvgWrap');
+    if (svgWrap) svgWrap.innerHTML = renderGicLabSvg(s.elems, s.polarity);
+
+    drawGicLabPlots();
+
+    // Stability check (both polarities with finite GBW, debounced during slider drag)
+    if (opts.reuseStab && cache.gicLabStab) {
+      renderGicLabStability();
+      return;
+    }
+    const runStab = () => {
+      cache.gicLabStab = computeGicLabStability(s, E);
+      renderGicLabStability();
+    };
+    clearTimeout(gicLabStabTimer);
+    if (opts.debounceStab) {
+      gicLabStabTimer = setTimeout(runStab, 180);
+    } else {
+      runStab();
+    }
+  }
+
+  function renderGicLabStability() {
+    if (!overlay || !cache.gicLabStab) return;
+    const st = cache.gicLabStab;
+    const pol = state.gicLab.polarity;
+    const stdEl = overlay.querySelector('#afaGicLabStabStd');
+    const swapEl = overlay.querySelector('#afaGicLabStabSwap');
+    const noteEl = overlay.querySelector('#afaGicLabStabNote');
+    const undefNoteEl = overlay.querySelector('#afaGicLabStabUndefinedNote');
+    const warnEl = overlay.querySelector('#afaGicLabUnstableWarn');
+
+    if (st.undefinedTest) {
+      if (stdEl) {
+        stdEl.textContent = 'Standart: – test tanımsız';
+        stdEl.className = 'afa-badge afa-badge-neutral';
+      }
+      if (swapEl) {
+        swapEl.textContent = 'Ters: – test tanımsız';
+        swapEl.className = 'afa-badge afa-badge-neutral';
+      }
+      if (noteEl) noteEl.textContent = '';
+      if (undefNoteEl) undefNoteEl.style.display = 'block';
+      if (warnEl) warnEl.style.display = 'none';
+      return;
+    }
+
+    if (undefNoteEl) undefNoteEl.style.display = 'none';
+    if (stdEl) {
+      stdEl.textContent = st.std.stable ? 'Standart: ✓ kararlı' : 'Standart: ✗ kararsız';
+      stdEl.className = 'afa-badge ' + (st.std.stable ? 'afa-badge-ok' : 'afa-badge-danger');
+    }
+    if (swapEl) {
+      swapEl.textContent = st.swap.stable ? 'Ters: ✓ kararlı' : 'Ters: ✗ kararsız';
+      swapEl.className = 'afa-badge ' + (st.swap.stable ? 'afa-badge-ok' : 'afa-badge-danger');
+    }
+    if (noteEl) {
+      noteEl.textContent = `${st.driveDesc} (GBW = ${(st.gbwHz / 1e6).toFixed(2)} MHz)`;
+    }
+    if (warnEl) {
+      const sel = st[pol];
+      if (!sel.stable) {
+        const polName = pol === 'std' ? 'Standart' : 'Ters';
+        const reason = sel.railed ? 'çıkış besleme rayına (±15 V) doydu' : 'salınım genliği zamanla büyüyor';
+        warnEl.style.display = 'block';
+        warnEl.innerHTML = `<strong>Kararsız kutup düzeni (${polName}):</strong> Geçici rejim testinde ${reason}. Kararlı çalışma için diğer kutup düzenini ya da farklı bir eleman yerleşimini deneyin. Aşağıdaki MNA eğrileri bu durumda yalnızca matematiksel küçük işaret çözümüdür; gerçek devre salınıma ya da doyuma gider.`;
+      } else {
+        warnEl.style.display = 'none';
+      }
+    }
+  }
+
+  function drawGicLabPlots() {
+    if (!cache.gicLab || !overlay) return;
+    const s = state.gicLab;
+    const res = cache.gicLab;
+    const liveLabel = s.opIdeal ? 'MNA (İdeal)' : `MNA (${(s.gbwHz / 1e6).toFixed(2)} MHz)`;
+
+    drawPlot(overlay.querySelector('#afaGicLabMagCanvas'), {
+      xlog: true,
+      xmin: 10,
+      xmax: 1e6,
+      xlabel: 'Frekans (Hz)',
+      ylabel: '|Z_in| (dBΩ)',
+      series: [
+        { x: res.freqs, y: res.ideal.db, color: '#9aa0a6', width: 1.5, dash: [5, 4], label: 'İdeal teori' },
+        { x: res.freqs, y: res.mna.db, color: '#3d5afe', width: 2.2, label: liveLabel }
+      ]
+    });
+
+    drawPlot(overlay.querySelector('#afaGicLabPhCanvas'), {
+      xlog: true,
+      xmin: 10,
+      xmax: 1e6,
+      xlabel: 'Frekans (Hz)',
+      ylabel: 'Faz (°)',
+      series: [
+        { x: res.freqs, y: res.ideal.ph, color: '#9aa0a6', width: 1.5, dash: [5, 4], label: 'İdeal teori' },
+        { x: res.freqs, y: res.mna.ph, color: '#3d5afe', width: 2.2, label: liveLabel }
+      ]
+    });
+  }
+
   // --- FDNR tab ---
   function updateFdnr(opts = {}) {
     const E = getEngine();
@@ -2906,6 +3457,7 @@ const ActiveFilterApps = (() => {
       drawGicBode();
       drawGicQPlot();
       drawGicTranPlot();
+      drawGicLabPlots();
     } else if (state.activeTab === 'fdnr') {
       drawFdnrBode();
       drawFdnrTranPlot();
@@ -2933,6 +3485,8 @@ const ActiveFilterApps = (() => {
     if (state.activeTab === 'gic') {
       syncGicInputs();
       updateGic({ immediateTran: true, immediateQ: true });
+      syncGicLabInputs();
+      updateGicLab({ immediateStab: true });
     } else if (state.activeTab === 'fdnr') {
       syncFdnrInputs();
       updateFdnr({ immediateTran: true });
@@ -2964,6 +3518,7 @@ const ActiveFilterApps = (() => {
     _calc: {
       fmtR, fmtC, fmtF, fmtI,
       computeGic, computeGicTransient, computeGicQCurve,
+      computeGicLab, computeGicLabStability,
       computeFdnr, computeFdnrTransient, computeOta
     }
   };

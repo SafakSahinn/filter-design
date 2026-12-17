@@ -211,3 +211,10 @@ Kullanıcı yeni bir özellik isterse ele alınabilecek, önceki tarayıcı dene
 
 - **Yeni dosyalar:** `active-filter-engine.js` (MNA AC/transient çözücü), `active-filter-ltspice-data.js` (LTspice 26 referans eğrileri), `active-filter-apps.js` (3 sekmeli etkileşimli modal: Antoniou GIC BP, Bruton FDNR LP, LM13700 OTA-C Biquad; canlı SVG şemalar, Canvas 2D grafikler, kararlılık/GBW deneyleri ve LTspice ölçüm tabloları).
 - **Entegrasyon:** `index.html` sol menüsüne "Aktif Filtre Projesi" bölümü (3 sekme bağlantısı) ve script etiketleri eklendi; `app.js` içinde `bindClick` ile `ActiveFilterApps.open('gic' | 'fdnr' | 'ota')` bağlandı.
+
+### 10.1 2026-12-17: GIC Eleman Seçimi Laboratuvarı
+
+- **GIC sekmesinin altına yeni kart:** Z1–Z5 her biri R/C + log kaydırıcı, hazır seçimler (Bobin Z2=C / Z4=C, FDNR Z1=Z3=C / Z3=Z5=C, Hepsi R), canlı `Z_in = K·s^n` sonucu (tür, eşdeğer L / D / C / R, eğim), şema, |Z_in| dBΩ + faz (ideal vs MNA) ve iki kutup düzeni için kararlılık rozetleri.
+- **Motor:** `acZin(ckt, freqs)` (ilk V kaynağının kol akımından Z = V/I), `buildGicImpedance(elems, op, 'std'|'swap', {drive})`, `gicIdealZin`, `gicIdealZinAt`.
+- **Kararlılık testi tuzağı:** FDNR'yi yalnız seri Rs ile sürmek idealde sönümsüz (`1/(1+s²RsD)`) → her iki düzen de "kararsız" görünür. FDNR için Bruton sürücü kullanılır: seri Cs + paralel CL, Cs = CL = D/(2·100 µs) → tek gerçek kutup. n = 2 (FDNC) ve n = −3 için basit sönümlü sürücü yok, rozet "test tanımsız". Test her zaman GBW 1 MHz ile ve h = 0.2 µs ile yapılır.
+- **Doğrulanan sonuçlar:** bobin (Z2=C, Z4=C) ve hepsi-R → standart kararlı, ters kararsız; FDNR (Z1=Z3=C, Z3=Z5=C) ve Z1=C → ters kararlı, standart kararsız (sunumdaki bulguyla aynı).

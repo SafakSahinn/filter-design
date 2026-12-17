@@ -196,6 +196,53 @@ const ActiveFilterEngine = (() => {
     return { f: freqs, out: res };
   }
 
+  // AC input impedance sweep at the first voltage source (br 0, + on port, - on GND).
+  // MNA KCL rows sum currents leaving each node, so branch current x[nNodes+0] flows
+  // from the port into the source; current into the port is I = -x[nNodes+0], Z = V/I.
+  function acZin(ckt, freqs) {
+    const { G, C, b, N } = stamp(ckt);
+    const k = ckt.nNodes + 0;
+    const vSrc = b[k] || 1;
+    const mag = [];
+    const db = [];
+    const ph = [];
+    const zero = new Float64Array(N);
+    let prevPh;
+    for (const f of freqs) {
+      const w = 2 * Math.PI * f;
+      const Aim = C.map(r => r.map(v => v * w));
+      const sol = solveComplex(G, Aim, b, zero);
+      if (!sol) {
+        mag.push(NaN);
+        db.push(NaN);
+        ph.push(NaN);
+        continue;
+      }
+      const ire = -sol.re[k];
+      const iim = -sol.im[k];
+      const den = ire * ire + iim * iim;
+      if (den === 0 || !isFinite(den)) {
+        mag.push(NaN);
+        db.push(NaN);
+        ph.push(NaN);
+        continue;
+      }
+      const zre = (vSrc * ire) / den;
+      const zim = (-vSrc * iim) / den;
+      const zm = Math.hypot(zre, zim);
+      let zp = Math.atan2(zim, zre) * 180 / Math.PI;
+      if (prevPh !== undefined) {
+        while (zp - prevPh > 180) zp -= 360;
+        while (zp - prevPh < -180) zp += 360;
+      }
+      prevPh = zp;
+      mag.push(zm);
+      db.push(20 * Math.log10(Math.max(zm, 1e-30)));
+      ph.push(zp);
+    }
+    return { f: freqs, mag, db, ph };
+  }
+
   // Transient with backward Euler from a zero initial state.
   // srcFn(t) gives the source amplitude (multiplies the stamped unit source).
   // Stops early once |v| exceeds `rail` on the output (models op-amp saturation).
@@ -373,10 +420,86 @@ const ActiveFilterEngine = (() => {
     return { ckt: c.finalize(), lp: 'n2', bp: 'n1' };
   }
 
+  // General Antoniou GIC impedance circuit: n1 -Z1- n2 -Z2- n3 -Z3- n4 -Z4- n5 -Z5- 0
+  // elems: 5 items [{ kind: 'R'|'C', value }, ...]
+  // polarity: 'std' (A1: +n1/-n3, A2: +n3/-n5) | 'swap' (both op-amp inputs swapped)
+  // opts.drive: omitted -> 1 V test source directly on n1 (for acZin)
+  //             { Rs } -> 1 V source through Rs into n1
+  //             { Cs, CL } -> 1 V source through Cs into n1, with shunt CL to ground (Bruton)
+  function buildGicImpedance(elems, op, polarity = 'std', opts = {}) {
+    const c = createCircuit();
+    const p = opParams(op);
+    if (opts && opts.drive) {
+      c.V('in', '0', 1);
+      if (opts.drive.Cs !== undefined || opts.drive.CL !== undefined) {
+        if (opts.drive.Cs) c.C('in', 'n1', opts.drive.Cs);
+        if (opts.drive.CL) c.C('n1', '0', opts.drive.CL);
+      } else {
+        c.R('in', 'n1', opts.drive.Rs);
+      }
+    } else {
+      c.V('n1', '0', 1);
+    }
+    const pairs = [['n1', 'n2'], ['n2', 'n3'], ['n3', 'n4'], ['n4', 'n5'], ['n5', '0']];
+    for (let i = 0; i < 5; i++) {
+      const el = elems[i];
+      const [a, b] = pairs[i];
+      if (el.kind === 'C') c.C(a, b, el.value);
+      else c.R(a, b, el.value);
+    }
+    if (polarity === 'std') {
+      c.OPAMP('n1', 'n3', 'n2', p.A0, p.gbw);
+      c.OPAMP('n3', 'n5', 'n4', p.A0, p.gbw);
+    } else {
+      c.OPAMP('n3', 'n1', 'n2', p.A0, p.gbw);
+      c.OPAMP('n5', 'n3', 'n4', p.A0, p.gbw);
+    }
+    return { ckt: c.finalize(), out: 'n1' };
+  }
+
+  // Ideal Antoniou GIC input impedance: Z_in = Z1*Z3*Z5 / (Z2*Z4) = K * s^n
+  function gicIdealZin(elems) {
+    const factor = (el) => (el.kind === 'C' ? 1 / el.value : el.value);
+    const numIdx = [0, 2, 4];
+    const denIdx = [1, 3];
+    let cNum = 0;
+    let cDen = 0;
+    let numK = 1;
+    let denK = 1;
+    for (const i of numIdx) {
+      if (elems[i].kind === 'C') cNum++;
+      numK *= factor(elems[i]);
+    }
+    for (const i of denIdx) {
+      if (elems[i].kind === 'C') cDen++;
+      denK *= factor(elems[i]);
+    }
+    const n = cDen - cNum;
+    const K = numK / denK;
+    let kind = 'other';
+    if (n === 1) kind = 'inductor';
+    else if (n === -1) kind = 'capacitor';
+    else if (n === -2) kind = 'fdnr';
+    else if (n === 0) kind = 'resistor';
+    else if (n === 2) kind = 'fdnc';
+    return { n, K, kind };
+  }
+
+  // Ideal GIC input impedance magnitude, dB-Ohm, and phase (deg) at frequency f (Hz)
+  function gicIdealZinAt(elems, f) {
+    const { n, K } = gicIdealZin(elems);
+    const w = 2 * Math.PI * f;
+    const mag = K * Math.pow(w, n);
+    const db = 20 * Math.log10(Math.max(mag, 1e-30));
+    const ph = n * 90;
+    return { mag, db, ph };
+  }
+
   return {
-    createCircuit, ac, transient, logspace,
+    createCircuit, ac, acZin, transient, logspace,
     measureBP, measureLP, attenAt,
-    designGicBP, buildGicBP, designFdnrLP, buildFdnrLP, designOta, buildOta, VT
+    designGicBP, buildGicBP, buildGicImpedance, gicIdealZin, gicIdealZinAt,
+    designFdnrLP, buildFdnrLP, designOta, buildOta, VT
   };
 })();
 
