@@ -204,3 +204,10 @@ Kullanıcı yeni bir özellik isterse ele alınabilecek, önceki tarayıcı dene
   - Commit mesajlarına **`Co-Authored-By:` satırı KESİNLİKLE eklenmemelidir.**
   - Kullanıcının açık onayı olmadan ilgisiz veya commitlenmemiş başka dosyalar commitlenmemelidir.
 - **Doğrulama:** Önemli görsel/fonksiyonel değişikliklerden sonra tarayıcıda canlı kontrol yapılıp konsol/KaTeX hatasının **0** olduğu teyit edilmelidir.
+
+---
+
+## 10. 2026-12-17: Aktif Filtre Projesi Paneli
+
+- **Yeni dosyalar:** `active-filter-engine.js` (MNA AC/transient çözücü), `active-filter-ltspice-data.js` (LTspice 26 referans eğrileri), `active-filter-apps.js` (3 sekmeli etkileşimli modal: Antoniou GIC BP, Bruton FDNR LP, LM13700 OTA-C Biquad; canlı SVG şemalar, Canvas 2D grafikler, kararlılık/GBW deneyleri ve LTspice ölçüm tabloları).
+- **Entegrasyon:** `index.html` sol menüsüne "Aktif Filtre Projesi" bölümü (3 sekme bağlantısı) ve script etiketleri eklendi; `app.js` içinde `bindClick` ile `ActiveFilterApps.open('gic' | 'fdnr' | 'ota')` bağlandı.

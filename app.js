@@ -567,6 +567,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     bindClick('navScCalcBtn', () => window.ScModal && ScModal.open());
+    bindClick('navAfaGic', () => {
+      if (els.sidebar) els.sidebar.classList.remove('open');
+      if (window.ActiveFilterApps) ActiveFilterApps.open('gic');
+    });
+    bindClick('navAfaFdnr', () => {
+      if (els.sidebar) els.sidebar.classList.remove('open');
+      if (window.ActiveFilterApps) ActiveFilterApps.open('fdnr');
+    });
+    bindClick('navAfaOta', () => {
+      if (els.sidebar) els.sidebar.classList.remove('open');
+      if (window.ActiveFilterApps) ActiveFilterApps.open('ota');
+    });
 
     // Quick preset buttons
     document.querySelectorAll('[data-preset]').forEach(btn => {
