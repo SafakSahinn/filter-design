@@ -432,20 +432,50 @@ const FilterMath = (() => {
         10: [{ re: -3.1077, im: 8.2328 }, { re: -4.5126, im: 6.2087 }, { re: -5.6791, im: 4.3904 }, { re: -6.5414, im: 2.6074 }, { re: -7.0094, im: 0.8690 }]
       };
       const tablePoles = besselTable[n] || besselTable[4];
+      // Raw table poles are normalized for unit group delay (tau_0 = 1 s).
+      // Scale poles so that |H(j*1)| = 10^(-A_pass / 20) (exact passband edge at Omega_p = 1).
+      const targetMag = Math.pow(10, -Math.max(0.01, A_pass) / 20);
+      const evalRawBesselMag = (w) => {
+        let mag = 1.0;
+        tablePoles.forEach(p => {
+          if (p.im === 0) {
+            const b0 = Math.abs(p.re);
+            mag *= b0 / Math.hypot(b0, w);
+          } else {
+            const B1 = -2 * p.re;
+            const B2 = p.re * p.re + p.im * p.im;
+            mag *= B2 / Math.hypot(B2 - w * w, B1 * w);
+          }
+        });
+        return mag;
+      };
+      let lo = 1e-4;
+      let hi = 50.0;
+      while (evalRawBesselMag(hi) > targetMag && hi < 1e4) hi *= 2;
+      for (let iter = 0; iter < 60; iter++) {
+        const mid = 0.5 * (lo + hi);
+        if (evalRawBesselMag(mid) > targetMag) lo = mid;
+        else hi = mid;
+      }
+      const wScale = 0.5 * (lo + hi);
+      details.besselScale = wScale;
+
       let mIdx = 0;
       tablePoles.forEach(p => {
-        if (p.im === 0) {
-          poles.push(new Complex(p.re, 0));
-          details.realPole = { sigma_R: p.re, B2: Math.abs(p.re) };
+        const re = p.re / wScale;
+        const im = p.im / wScale;
+        if (im === 0) {
+          poles.push(new Complex(re, 0));
+          details.realPole = { sigma_R: re, B2: Math.abs(re) };
         } else {
-          poles.push(new Complex(p.re, p.im));
-          poles.push(new Complex(p.re, -p.im));
-          const B1 = -2 * p.re;
-          const B2 = p.re * p.re + p.im * p.im;
+          poles.push(new Complex(re, im));
+          poles.push(new Complex(re, -im));
+          const B1 = -2 * re;
+          const B2 = re * re + im * im;
           details.m_factors.push({
             m: mIdx++,
-            sigma: p.re,
-            omega: p.im,
+            sigma: re,
+            omega: im,
             B1,
             B2
           });
@@ -678,22 +708,36 @@ const FilterMath = (() => {
         }
       });
     } else if (filterType === 'bandpass') {
-      // Section 3.3: Bandpass transformation
-      // s -> (s^2 + w0^2) / (B * s)
+      // Section 3.3: Exact Bandpass transformation
+      // S = (s^2 + w0^2) / (B * s)
+      const isInvCheby = prototype.approx === 'inv_chebyshev';
       const wp1 = Array.isArray(fpass) ? toOmega(fpass[0]) : toOmega(fpass * 0.7);
       const wp2 = Array.isArray(fpass) ? toOmega(fpass[1]) : toOmega(fpass * 1.4);
-      const B = wp2 - wp1;
+      const B_pass = Math.abs(wp2 - wp1);
       const w02 = wp1 * wp2;
       const w0 = Math.sqrt(w02);
+      let B = B_pass;
+      if (isInvCheby && Array.isArray(fstop) && fstop.length >= 2) {
+        const ws1 = toOmega(fstop[0]);
+        const ws2 = toOmega(fstop[1]);
+        const r1 = Math.abs((ws1 * ws1 - w02) / (B_pass * ws1));
+        const r2 = Math.abs((ws2 * ws2 - w02) / (B_pass * ws2));
+        const omegaRatio = Math.max(1.0001, Math.min(r1, r2));
+        B = B_pass * omegaRatio;
+      }
 
       const rawFactors = factorPolesAndZeros(poles, zeros);
 
       rawFactors.forEach(factor => {
         if (factor.order === 1) {
-          // Section 3.3.1: 1st order LP turns into 2nd order BP
-          // (s^2 + w0^2) / (B*s) + b0 = 0 => s^2 + (b0*B)*s + w0^2 = 0
+          // Section 3.3.1: 1st order LP -> 2nd order BP
+          // H_BP(s) = (b0*B)*s / (s^2 + (b0*B)*s + w0^2)
           const b1 = factor.b0 * B;
           const b2 = w02;
+          const disc = b1 * b1 - 4 * b2;
+          const stPoles = disc >= 0
+            ? [new Complex((-b1 + Math.sqrt(disc)) / 2, 0), new Complex((-b1 - Math.sqrt(disc)) / 2, 0)]
+            : [new Complex(-b1 / 2, Math.sqrt(-disc) / 2), new Complex(-b1 / 2, -Math.sqrt(-disc) / 2)];
           stages.push({
             order: 2,
             stageType: 'bandpass_2nd',
@@ -702,74 +746,166 @@ const FilterMath = (() => {
             a1: b1,
             a0: 0,
             a2: 0,
-            poles: [
-              new Complex(-b1 / 2, Math.sqrt(Math.max(0, b2 - (b1 * b1) / 4))),
-              new Complex(-b1 / 2, -Math.sqrt(Math.max(0, b2 - (b1 * b1) / 4)))
-            ],
+            poles: stPoles,
             zeros: [new Complex(0, 0)],
             w0: w0,
             Q: w0 / b1
           });
         } else {
-          // Section 3.3.2: 2nd order LP turns into two 2nd order BP stages
-          const Qp = factor.Q;
-          const C_val = factor.b2;
-          const D_val = factor.b1;
+          // Section 3.3.2: Exact 2nd order LP -> two 2nd order BP stages
+          // Each LP pole p maps via s^2 - (B*p)*s + w0^2 = 0:
+          // s_{1,2} = (B*p)/2 +- sqrt((B*p/2)^2 - w0^2)
+          const p = factor.poles[0];
+          const halfBp = new Complex((B * p.re) / 2, (B * p.im) / 2);
+          const discSqrt = halfBp.mul(halfBp).sub(new Complex(w02, 0)).sqrt();
+          const sRoots = [halfBp.add(discSqrt), halfBp.sub(discSqrt)];
 
-          const w01 = w0 * Math.pow(1 + B / (2 * w0), 1);
-          const w02_sub = w0 * Math.pow(1 + B / (2 * w0), -1);
+          // Sort roots by |s| descending so pairing with zeros is consistent
+          sRoots.sort((r1, r2) => r2.mag() - r1.mag());
 
-          [w01, w02_sub].forEach((subW0, idx) => {
-            const stageB1 = (D_val * B) / 2;
-            const stageB2 = subW0 * subW0;
-            stages.push({
-              order: 2,
-              stageType: 'bandpass_2nd',
-              b1: stageB1,
-              b2: stageB2,
-              a1: stageB1,
-              a0: 0,
-              a2: 0,
-              poles: [
-                new Complex(-stageB1 / 2, Math.sqrt(Math.max(0, stageB2 - (stageB1 * stageB1) / 4))),
-                new Complex(-stageB1 / 2, -Math.sqrt(Math.max(0, stageB2 - (stageB1 * stageB1) / 4)))
-              ],
-              zeros: [new Complex(0, 0)],
-              w0: subW0,
-              Q: subW0 / stageB1
-            });
+          const pairData = sRoots.map(sr => {
+            const b1k = -2 * sr.re;
+            const b2k = sr.re * sr.re + sr.im * sr.im;
+            const w0k = Math.sqrt(b2k);
+            return {
+              b1: b1k,
+              b2: b2k,
+              w0: w0k,
+              Q: w0k / b1k,
+              poles: [new Complex(sr.re, Math.abs(sr.im)), new Complex(sr.re, -Math.abs(sr.im))]
+            };
           });
+
+          const hasZeros = factor.zeros && factor.zeros.length > 0 && Math.abs(factor.zeros[0].im) > 1e-9;
+          if (hasZeros) {
+            // Finite transmission zeros +-j*wz map to two pairs +-j*wz1, +-j*wz2
+            // with wz1 > w0 > wz2, wz1*wz2 = w0^2, wz1 - wz2 = B*wz
+            const wz = Math.abs(factor.zeros[0].im);
+            const Bwz = B * wz;
+            const rad = Math.sqrt(Bwz * Bwz + 4 * w02);
+            const wzPair = [(rad + Bwz) / 2, (rad - Bwz) / 2]; // [high, low]
+            const a2Stage = Math.sqrt(factor.a2); // a2_1 * a2_2 = factor.a2 = b2 / wz^2
+
+            pairData.forEach((pd, idx) => {
+              const wzk = wzPair[idx];
+              stages.push({
+                order: 2,
+                stageType: 'notch_bandpass',
+                b1: pd.b1,
+                b2: pd.b2,
+                a2: a2Stage,
+                a1: 0,
+                a0: a2Stage * wzk * wzk,
+                poles: pd.poles,
+                zeros: [new Complex(0, wzk), new Complex(0, -wzk)],
+                w0: pd.w0,
+                Q: pd.Q
+              });
+            });
+          } else {
+            // All-pole LP -> product of numerators must equal b2 * (B*s)^2
+            const scaleG = Math.sqrt((factor.b2 * B * B) / (pairData[0].b1 * pairData[1].b1));
+            pairData.forEach(pd => {
+              const a1k = scaleG * pd.b1;
+              stages.push({
+                order: 2,
+                stageType: 'bandpass_2nd',
+                b1: pd.b1,
+                b2: pd.b2,
+                a1: a1k,
+                a0: 0,
+                a2: 0,
+                poles: pd.poles,
+                zeros: [new Complex(0, 0)],
+                w0: pd.w0,
+                Q: pd.Q
+              });
+            });
+          }
         }
       });
     } else if (filterType === 'bandstop') {
-      // Section 3.4: Bandstop transformation
-      // s -> (B * s) / (s^2 + w0^2)
+      // Section 3.4: Exact Bandstop transformation
+      // S = (B * s) / (s^2 + w0^2)
+      const isInvCheby = prototype.approx === 'inv_chebyshev';
       const wp1 = Array.isArray(fpass) ? toOmega(fpass[0]) : toOmega(fpass * 0.7);
       const wp2 = Array.isArray(fpass) ? toOmega(fpass[1]) : toOmega(fpass * 1.4);
-      const B = wp2 - wp1;
+      const B_pass = Math.abs(wp2 - wp1);
       const w02 = wp1 * wp2;
       const w0 = Math.sqrt(w02);
+      let B = B_pass;
+      if (isInvCheby && Array.isArray(fstop) && fstop.length >= 2) {
+        const ws1 = toOmega(fstop[0]);
+        const ws2 = toOmega(fstop[1]);
+        const e1 = Math.abs((B_pass * ws1) / (ws1 * ws1 - w02));
+        const e2 = Math.abs((B_pass * ws2) / (ws2 * ws2 - w02));
+        const omegaRatio = Math.max(1.0001, 1 / Math.max(e1, e2));
+        B = B_pass / omegaRatio;
+      }
 
       const rawFactors = factorPolesAndZeros(poles, zeros);
       rawFactors.forEach(factor => {
-        const b1 = B / factor.b0 || (factor.b1 * B);
-        const b2 = w02;
-        stages.push({
-          order: 2,
-          stageType: 'notch_bandstop',
-          b1: b1,
-          b2: b2,
-          a2: 1,
-          a1: 0,
-          a0: w02,
-          poles: [
-            new Complex(-b1 / 2, Math.sqrt(Math.max(0, b2 - (b1 * b1) / 4))),
-            new Complex(-b1 / 2, -Math.sqrt(Math.max(0, b2 - (b1 * b1) / 4)))
-          ],
-          zeros: [new Complex(0, w0), new Complex(0, -w0)],
-          w0: w0,
-          Q: w0 / b1
-        });
+        if (factor.order === 1) {
+          // 1st order LP -> 2nd order BS notch:
+          // H_BS(s) = (s^2 + w0^2) / (s^2 + (B/b0)*s + w0^2)
+          const b1 = B / factor.b0;
+          const b2 = w02;
+          const disc = b1 * b1 - 4 * b2;
+          const stPoles = disc >= 0
+            ? [new Complex((-b1 + Math.sqrt(disc)) / 2, 0), new Complex((-b1 - Math.sqrt(disc)) / 2, 0)]
+            : [new Complex(-b1 / 2, Math.sqrt(-disc) / 2), new Complex(-b1 / 2, -Math.sqrt(-disc) / 2)];
+          stages.push({
+            order: 2,
+            stageType: 'notch_bandstop',
+            b1: b1,
+            b2: b2,
+            a2: 1,
+            a1: 0,
+            a0: w02,
+            poles: stPoles,
+            zeros: [new Complex(0, w0), new Complex(0, -w0)],
+            w0: w0,
+            Q: w0 / b1
+          });
+        } else {
+          // Exact 2nd order LP -> two 2nd order BS stages (total 4th order)
+          // Each LP pole p maps via s^2 - (B/p)*s + w0^2 = 0:
+          // s_{1,2} = q +- sqrt(q^2 - w0^2), where q = B / (2*p)
+          const p = factor.poles[0];
+          const q = new Complex(B / 2, 0).div(p);
+          const discSqrt = q.mul(q).sub(new Complex(w02, 0)).sqrt();
+          const sRoots = [q.add(discSqrt), q.sub(discSqrt)];
+          sRoots.sort((r1, r2) => r2.mag() - r1.mag());
+
+          const hasZeros = factor.zeros && factor.zeros.length > 0 && Math.abs(factor.zeros[0].im) > 1e-9;
+          let wzPair = [w0, w0];
+          if (hasZeros) {
+            const wz = Math.abs(factor.zeros[0].im);
+            const BdivWz = B / wz;
+            const rad = Math.sqrt(BdivWz * BdivWz + 4 * w02);
+            wzPair = [(rad + BdivWz) / 2, (rad - BdivWz) / 2];
+          }
+
+          sRoots.forEach((sr, idx) => {
+            const b1k = -2 * sr.re;
+            const b2k = sr.re * sr.re + sr.im * sr.im;
+            const w0k = Math.sqrt(b2k);
+            const wzk = wzPair[idx];
+            stages.push({
+              order: 2,
+              stageType: 'notch_bandstop',
+              b1: b1k,
+              b2: b2k,
+              a2: 1,
+              a1: 0,
+              a0: wzk * wzk,
+              poles: [new Complex(sr.re, Math.abs(sr.im)), new Complex(sr.re, -Math.abs(sr.im))],
+              zeros: [new Complex(0, wzk), new Complex(0, -wzk)],
+              w0: w0k,
+              Q: w0k / b1k
+            });
+          });
+        }
       });
     }
 
@@ -783,8 +919,10 @@ const FilterMath = (() => {
     const phaseDeg = [];
     const groupDelay = [];
 
-    const logMin = Math.log10(Math.max(1, fMin));
-    const logMax = Math.log10(fMax);
+    const safeMin = Math.max(1e-4, fMin);
+    const safeMax = Math.max(safeMin * 1.1, fMax);
+    const logMin = Math.log10(safeMin);
+    const logMax = Math.log10(safeMax);
     const step = (logMax - logMin) / (numPoints - 1);
 
     for (let i = 0; i < numPoints; i++) {

@@ -106,8 +106,28 @@ A_stop = ${stopDb};       % Durdurma bandı minimum zayıflaması (dB)
     } else if (approx === 'bessel') {
       code += `% Bessel (Thomson) analog filtre tasarımı (Maksimum Düz Grup Gecikmesi)\n`;
       code += `N = ${order || 4}; % Filtre derecesi\n`;
-      code += `[num, den] = besself(N, w_pass);\n`;
+      if (type === 'lowpass') {
+        code += `[num, den] = besself(N, w_pass);\n`;
+      } else if (type === 'highpass') {
+        code += `[num_lp, den_lp] = besself(N, 1);\n`;
+        code += `[num, den] = lp2hp(num_lp, den_lp, w_pass);\n`;
+      } else if (type === 'bandpass') {
+        code += `[num_lp, den_lp] = besself(N, 1);\n`;
+        code += `w0 = sqrt(w_pass(1) * w_pass(2)); Bw = abs(w_pass(2) - w_pass(1));\n`;
+        code += `[num, den] = lp2bp(num_lp, den_lp, w0, Bw);\n`;
+      } else {
+        code += `[num_lp, den_lp] = besself(N, 1);\n`;
+        code += `w0 = sqrt(w_pass(1) * w_pass(2)); Bw = abs(w_pass(2) - w_pass(1));\n`;
+        code += `[num, den] = lp2bs(num_lp, den_lp, w0, Bw);\n`;
+      }
     }
+
+    const toHzVal = (v) => (isRadS ? v / (2 * Math.PI) : v);
+    const allFreqHz = (type === 'bandpass' || type === 'bandstop')
+      ? [toHzVal(fp1), toHzVal(fp2), toHzVal(fs1), toHzVal(fs2)]
+      : [toHzVal(fp1), toHzVal(fs1)];
+    const plotFMin = Math.max(1e-3, Math.min(...allFreqHz) / 10);
+    const plotFMax = Math.max(plotFMin * 100, Math.max(...allFreqHz) * 10);
 
     code += `
 H = tf(num, den);
@@ -123,7 +143,7 @@ disp('İkinci Derece Biquad Katsayıları (SOS Matrisi):');
 disp(sos);
 
 %% 4. Frekans Yanıtı (Bode Genlik ve Faz Çizimi)
-f = logspace(log10(${Math.max(1, fp1 / 10)}), log10(${Math.max(10, (fs2 || fs1) * 10)}), 500);
+f = logspace(log10(${plotFMin.toPrecision(4)}), log10(${plotFMax.toPrecision(4)}), 500);
 w = 2 * pi * f;
 [mag, phase] = freqs(num, den, w);
 mag_db = 20 * log10(abs(mag));
@@ -217,12 +237,38 @@ ylabel('Genlik');
         spice += `C${num}_2 n${num}_2 0 ${st.components.C2.toExponential(3)}\n`;
         spice += `* Op-Amp (Kazanç K = ${st.K.toFixed(3)})\n`;
         spice += `E${num}_amp ${outNode} 0 n${num}_2 0 ${st.K.toFixed(4)}\n\n`;
+      } else if (st.type === 'highpass_1st') {
+        spice += `C${num}_1 ${prevNode} n${num}_1 ${st.components.C1.toExponential(3)}\n`;
+        spice += `R${num}_1 n${num}_1 0 ${st.components.R1.toExponential(3)}\n`;
+        spice += `E${num}_amp ${outNode} 0 n${num}_1 0 1.0\n\n`;
       } else if (st.type === 'highpass_2nd') {
         spice += `C${num}_1 ${prevNode} n${num}_1 ${st.components.C1.toExponential(3)}\n`;
         spice += `C${num}_2 n${num}_1 n${num}_2 ${st.components.C2.toExponential(3)}\n`;
         spice += `R${num}_1 n${num}_1 ${outNode} ${st.components.R1.toExponential(3)}\n`;
         spice += `R${num}_2 n${num}_2 0 ${st.components.R2.toExponential(3)}\n`;
+        spice += `* Op-Amp (Kazanç K = ${st.K.toFixed(3)})\n`;
         spice += `E${num}_amp ${outNode} 0 n${num}_2 0 ${st.K.toFixed(4)}\n\n`;
+      } else if (st.type === 'bandpass_2nd') {
+        // Equal-Component Sallen-Key Bandpass
+        spice += `R${num}_1 ${prevNode} n${num}_1 ${st.components.R1.toExponential(3)}\n`;
+        spice += `C${num}_2 n${num}_1 0 ${st.components.C2.toExponential(3)}\n`;
+        spice += `C${num}_1 n${num}_1 n${num}_2 ${st.components.C1.toExponential(3)}\n`;
+        spice += `R${num}_2 n${num}_2 0 ${st.components.R2.toExponential(3)}\n`;
+        spice += `R${num}_f n${num}_1 ${outNode} ${(st.components.Rf || st.components.R1).toExponential(3)}\n`;
+        spice += `* Op-Amp (Kazanç K = ${st.K.toFixed(3)})\n`;
+        spice += `E${num}_amp ${outNode} 0 n${num}_2 0 ${st.K.toFixed(4)}\n\n`;
+      } else if (st.type === 'twin_tee_notch') {
+        // Active Twin-T Notch with bootstrapped midpoint feedback
+        const mFb = st.mFb !== undefined ? st.mFb : (1 - 1 / (4 * Math.max(0.5, st.Q)));
+        spice += `R${num}_a ${prevNode} n${num}_r ${st.components.R.toExponential(3)}\n`;
+        spice += `R${num}_b n${num}_r n${num}_plus ${st.components.R.toExponential(3)}\n`;
+        spice += `C${num}_shunt n${num}_r n${num}_mid ${st.components.C_double.toExponential(3)}\n`;
+        spice += `C${num}_a ${prevNode} n${num}_c ${st.components.C.toExponential(3)}\n`;
+        spice += `C${num}_b n${num}_c n${num}_plus ${st.components.C.toExponential(3)}\n`;
+        spice += `R${num}_shunt n${num}_c n${num}_mid ${st.components.R_half.toExponential(3)}\n`;
+        spice += `* Unity Buffer & Bootstrap Feedback (m = ${mFb.toFixed(4)})\n`;
+        spice += `E${num}_buf ${outNode} 0 n${num}_plus 0 1.0\n`;
+        spice += `E${num}_fb n${num}_mid 0 ${outNode} 0 ${mFb.toFixed(4)}\n\n`;
       } else {
         spice += `* ${st.topology} Stage\n`;
         spice += `E${num}_amp ${outNode} 0 ${prevNode} 0 ${st.K.toFixed(4)}\n\n`;
@@ -245,86 +291,269 @@ ylabel('Genlik');
     return spice;
   }
 
-  // Generate LTspice Schematic (.asc) file
+  // Generate LTspice Schematic (.asc) file with complete active stages & inter-stage wiring
   function generateLtspiceAsc(filterConfig, circuitModel) {
-    const { type, approx, fpass } = filterConfig;
-    const fp = Array.isArray(fpass) ? fpass[0] : fpass;
+    const { type, approx, fpass, unit } = filterConfig;
+    const isRadS = unit === 'rad/s';
+    const rawFp = Array.isArray(fpass) ? fpass[0] : fpass;
+    const fp = isRadS ? rawFp / (2 * Math.PI) : rawFp;
+    const fStartSim = Math.max(1e-2, fp / 20);
     const fStopSim = Math.max(1e5, fp * 20);
 
     let asc = `Version 4\n`;
-    asc += `SHEET 1 1280 880\n`;
+    asc += `SHEET 1 ${Math.max(1280, 320 + circuitModel.stages.length * 420)} 880\n`;
 
     // Input AC voltage source
     asc += `WIRE 96 160 32 160\n`;
     asc += `WIRE 32 160 32 208\n`;
     asc += `WIRE 32 288 32 320\n`;
     asc += `FLAG 32 320 0\n`;
+    asc += `FLAG 96 160 IN\n`;
     asc += `SYMBOL voltage 32 192 R0\n`;
     asc += `WINDOW 123 0 0 Left 2\n`;
     asc += `WINDOW 39 0 0 Left 2\n`;
     asc += `SYMATTR InstName V1\n`;
-    asc += `SYMATTR Value SINE(0 1 ${fp})\n`;
+    asc += `SYMATTR Value SINE(0 1 ${fp.toPrecision(4)})\n`;
     asc += `SYMATTR Value2 AC 1.0\n`;
 
-    let curX = 96;
-    let prevOutNode = 'IN';
-    asc += `FLAG 96 160 IN\n`;
+    let prevNode = 'IN';
 
     circuitModel.stages.forEach((st, idx) => {
       const num = idx + 1;
-      const xBase = 160 + (idx * 320);
+      const outNode = `OUT_${num}`;
+      const x = 160 + (idx * 420);
 
-      asc += `TEXT ${xBase} 64 Left 2 ; Stage ${num}: ${st.topology}\n`;
+      asc += `TEXT ${x} 48 Left 2 ; Stage ${num}: ${st.topology}\n`;
+      asc += `FLAG ${x} 160 ${prevNode}\n`;
 
       if (st.type === 'lowpass_1st') {
         const rVal = st.components.R1.toExponential(3);
         const cVal = st.components.C1.toExponential(3);
-        asc += `WIRE ${xBase + 64} 160 ${xBase} 160\n`;
-        asc += `SYMBOL res ${xBase} 144 R90\n`;
+        asc += `WIRE ${x + 16} 160 ${x} 160\n`;
+        asc += `SYMBOL res ${x + 112} 144 R90\n`;
         asc += `SYMATTR InstName R${num}_1\n`;
         asc += `SYMATTR Value ${rVal}\n`;
-        asc += `WIRE ${xBase + 64} 160 ${xBase + 64} 224\n`;
-        asc += `SYMBOL cap ${xBase + 64} 224 R0\n`;
+        asc += `WIRE ${x + 144} 160 ${x + 112} 160\n`;
+        asc += `WIRE ${x + 144} 224 ${x + 144} 160\n`;
+        asc += `SYMBOL cap ${x + 128} 224 R0\n`;
         asc += `SYMATTR InstName C${num}_1\n`;
         asc += `SYMATTR Value ${cVal}\n`;
-        asc += `FLAG ${xBase + 64} 288 0\n`;
-        asc += `WIRE ${xBase + 128} 160 ${xBase + 64} 160\n`;
-        asc += `FLAG ${xBase + 128} 160 OUT_${num}\n`;
+        asc += `FLAG ${x + 144} 288 0\n`;
+        // Unity-gain buffer VCVS (e)
+        asc += `WIRE ${x + 192} 160 ${x + 144} 160\n`;
+        asc += `SYMBOL e ${x + 240} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value 1.0\n`;
+        asc += `FLAG ${x + 192} 224 0\n`;
+        asc += `FLAG ${x + 240} 224 0\n`;
+        asc += `WIRE ${x + 304} 160 ${x + 240} 160\n`;
+        asc += `FLAG ${x + 304} 160 ${outNode}\n`;
       } else if (st.type === 'lowpass_2nd') {
         const r1Val = st.components.R1.toExponential(3);
         const r2Val = st.components.R2.toExponential(3);
         const c1Val = st.components.C1.toExponential(3);
         const c2Val = st.components.C2.toExponential(3);
-        asc += `WIRE ${xBase + 64} 160 ${xBase} 160\n`;
-        asc += `SYMBOL res ${xBase} 144 R90\n`;
+        asc += `SYMBOL res ${x + 96} 144 R90\n`;
         asc += `SYMATTR InstName R${num}_1\n`;
         asc += `SYMATTR Value ${r1Val}\n`;
-        asc += `WIRE ${xBase + 144} 160 ${xBase + 64} 160\n`;
-        asc += `SYMBOL res ${xBase + 80} 144 R90\n`;
+        asc += `WIRE ${x + 112} 160 ${x + 96} 160\n`;
+        asc += `SYMBOL res ${x + 208} 144 R90\n`;
         asc += `SYMATTR InstName R${num}_2\n`;
         asc += `SYMATTR Value ${r2Val}\n`;
-        asc += `WIRE ${xBase + 144} 160 ${xBase + 144} 224\n`;
-        asc += `SYMBOL cap ${xBase + 144} 224 R0\n`;
+        asc += `WIRE ${x + 224} 160 ${x + 208} 160\n`;
+        asc += `WIRE ${x + 224} 224 ${x + 224} 160\n`;
+        asc += `SYMBOL cap ${x + 208} 224 R0\n`;
         asc += `SYMATTR InstName C${num}_2\n`;
         asc += `SYMATTR Value ${c2Val}\n`;
-        asc += `FLAG ${xBase + 144} 288 0\n`;
-        asc += `WIRE ${xBase + 64} 160 ${xBase + 64} 96\n`;
-        asc += `WIRE ${xBase + 64} 96 ${xBase + 176} 96\n`;
-        asc += `SYMBOL cap ${xBase + 176} 80 R90\n`;
+        asc += `FLAG ${x + 224} 288 0\n`;
+        // Feedback C1 from node between R1/R2 to OUT
+        asc += `WIRE ${x + 112} 96 ${x + 112} 160\n`;
+        asc += `WIRE ${x + 160} 96 ${x + 112} 96\n`;
+        asc += `SYMBOL cap ${x + 224} 80 R90\n`;
         asc += `SYMATTR InstName C${num}_1\n`;
         asc += `SYMATTR Value ${c1Val}\n`;
-        asc += `WIRE ${xBase + 240} 96 ${xBase + 240} 160\n`;
-        asc += `WIRE ${xBase + 240} 160 ${xBase + 208} 160\n`;
-        asc += `FLAG ${xBase + 240} 160 OUT_${num}\n`;
+        asc += `WIRE ${x + 352} 96 ${x + 224} 96\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 352} 96\n`;
+        // Op-Amp VCVS with gain K
+        asc += `WIRE ${x + 272} 160 ${x + 224} 160\n`;
+        asc += `SYMBOL e ${x + 320} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value ${st.K.toFixed(4)}\n`;
+        asc += `FLAG ${x + 272} 224 0\n`;
+        asc += `FLAG ${x + 320} 224 0\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 320} 160\n`;
+        asc += `FLAG ${x + 352} 160 ${outNode}\n`;
+      } else if (st.type === 'highpass_1st') {
+        const cVal = st.components.C1.toExponential(3);
+        const rVal = st.components.R1.toExponential(3);
+        asc += `SYMBOL cap ${x + 96} 144 R90\n`;
+        asc += `SYMATTR InstName C${num}_1\n`;
+        asc += `SYMATTR Value ${cVal}\n`;
+        asc += `WIRE ${x + 144} 160 ${x + 96} 160\n`;
+        asc += `WIRE ${x + 144} 224 ${x + 144} 160\n`;
+        asc += `SYMBOL res ${x + 128} 208 R0\n`;
+        asc += `SYMATTR InstName R${num}_1\n`;
+        asc += `SYMATTR Value ${rVal}\n`;
+        asc += `FLAG ${x + 144} 304 0\n`;
+        asc += `WIRE ${x + 192} 160 ${x + 144} 160\n`;
+        asc += `SYMBOL e ${x + 240} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value 1.0\n`;
+        asc += `FLAG ${x + 192} 224 0\n`;
+        asc += `FLAG ${x + 240} 224 0\n`;
+        asc += `WIRE ${x + 304} 160 ${x + 240} 160\n`;
+        asc += `FLAG ${x + 304} 160 ${outNode}\n`;
+      } else if (st.type === 'highpass_2nd') {
+        const c1Val = st.components.C1.toExponential(3);
+        const c2Val = st.components.C2.toExponential(3);
+        const r1Val = st.components.R1.toExponential(3);
+        const r2Val = st.components.R2.toExponential(3);
+        asc += `SYMBOL cap ${x + 96} 144 R90\n`;
+        asc += `SYMATTR InstName C${num}_1\n`;
+        asc += `SYMATTR Value ${c1Val}\n`;
+        asc += `WIRE ${x + 112} 160 ${x + 96} 160\n`;
+        asc += `SYMBOL cap ${x + 208} 144 R90\n`;
+        asc += `SYMATTR InstName C${num}_2\n`;
+        asc += `SYMATTR Value ${c2Val}\n`;
+        asc += `WIRE ${x + 224} 160 ${x + 208} 160\n`;
+        asc += `WIRE ${x + 224} 224 ${x + 224} 160\n`;
+        asc += `SYMBOL res ${x + 208} 208 R0\n`;
+        asc += `SYMATTR InstName R${num}_2\n`;
+        asc += `SYMATTR Value ${r2Val}\n`;
+        asc += `FLAG ${x + 224} 304 0\n`;
+        asc += `WIRE ${x + 112} 96 ${x + 112} 160\n`;
+        asc += `WIRE ${x + 144} 96 ${x + 112} 96\n`;
+        asc += `SYMBOL res ${x + 240} 80 R90\n`;
+        asc += `SYMATTR InstName R${num}_1\n`;
+        asc += `SYMATTR Value ${r1Val}\n`;
+        asc += `WIRE ${x + 352} 96 ${x + 240} 96\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 352} 96\n`;
+        asc += `WIRE ${x + 272} 160 ${x + 224} 160\n`;
+        asc += `SYMBOL e ${x + 320} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value ${st.K.toFixed(4)}\n`;
+        asc += `FLAG ${x + 272} 224 0\n`;
+        asc += `FLAG ${x + 320} 224 0\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 320} 160\n`;
+        asc += `FLAG ${x + 352} 160 ${outNode}\n`;
+      } else if (st.type === 'bandpass_2nd') {
+        const r1Val = st.components.R1.toExponential(3);
+        const r2Val = st.components.R2.toExponential(3);
+        const rfVal = (st.components.Rf || st.components.R1).toExponential(3);
+        const c1Val = st.components.C1.toExponential(3);
+        const c2Val = st.components.C2.toExponential(3);
+        asc += `SYMBOL res ${x + 96} 144 R90\n`;
+        asc += `SYMATTR InstName R${num}_1\n`;
+        asc += `SYMATTR Value ${r1Val}\n`;
+        asc += `WIRE ${x + 112} 160 ${x + 96} 160\n`;
+        asc += `WIRE ${x + 112} 224 ${x + 112} 160\n`;
+        asc += `SYMBOL cap ${x + 96} 224 R0\n`;
+        asc += `SYMATTR InstName C${num}_2\n`;
+        asc += `SYMATTR Value ${c2Val}\n`;
+        asc += `FLAG ${x + 112} 288 0\n`;
+        asc += `SYMBOL cap ${x + 208} 144 R90\n`;
+        asc += `SYMATTR InstName C${num}_1\n`;
+        asc += `SYMATTR Value ${c1Val}\n`;
+        asc += `WIRE ${x + 224} 160 ${x + 208} 160\n`;
+        asc += `WIRE ${x + 224} 224 ${x + 224} 160\n`;
+        asc += `SYMBOL res ${x + 208} 208 R0\n`;
+        asc += `SYMATTR InstName R${num}_2\n`;
+        asc += `SYMATTR Value ${r2Val}\n`;
+        asc += `FLAG ${x + 224} 304 0\n`;
+        asc += `WIRE ${x + 112} 96 ${x + 112} 160\n`;
+        asc += `WIRE ${x + 144} 96 ${x + 112} 96\n`;
+        asc += `SYMBOL res ${x + 240} 80 R90\n`;
+        asc += `SYMATTR InstName R${num}_f\n`;
+        asc += `SYMATTR Value ${rfVal}\n`;
+        asc += `WIRE ${x + 352} 96 ${x + 240} 96\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 352} 96\n`;
+        asc += `WIRE ${x + 272} 160 ${x + 224} 160\n`;
+        asc += `SYMBOL e ${x + 320} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value ${st.K.toFixed(4)}\n`;
+        asc += `FLAG ${x + 272} 224 0\n`;
+        asc += `FLAG ${x + 320} 224 0\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 320} 160\n`;
+        asc += `FLAG ${x + 352} 160 ${outNode}\n`;
+      } else if (st.type === 'twin_tee_notch') {
+        const rVal = st.components.R.toExponential(3);
+        const rhVal = st.components.R_half.toExponential(3);
+        const cVal = st.components.C.toExponential(3);
+        const cdVal = st.components.C_double.toExponential(3);
+        const mFb = st.mFb !== undefined ? st.mFb : (1 - 1 / (4 * Math.max(0.5, st.Q)));
+        // Upper R-R T
+        asc += `WIRE ${x} 112 ${x} 160\n`;
+        asc += `SYMBOL res ${x + 96} 96 R90\n`;
+        asc += `SYMATTR InstName R${num}_a\n`;
+        asc += `SYMATTR Value ${rVal}\n`;
+        asc += `SYMBOL res ${x + 208} 96 R90\n`;
+        asc += `SYMATTR InstName R${num}_b\n`;
+        asc += `SYMATTR Value ${rVal}\n`;
+        asc += `WIRE ${x + 224} 160 ${x + 224} 112\n`;
+        asc += `SYMBOL cap ${x + 96} 128 R0\n`;
+        asc += `SYMATTR InstName C${num}_2c\n`;
+        asc += `SYMATTR Value ${cdVal}\n`;
+        asc += `FLAG ${x + 112} 192 MID_${num}\n`;
+        // Lower C-C T
+        asc += `WIRE ${x} 240 ${x} 160\n`;
+        asc += `SYMBOL cap ${x + 96} 224 R90\n`;
+        asc += `SYMATTR InstName C${num}_a\n`;
+        asc += `SYMATTR Value ${cVal}\n`;
+        asc += `SYMBOL cap ${x + 208} 224 R90\n`;
+        asc += `SYMATTR InstName C${num}_b\n`;
+        asc += `SYMATTR Value ${cVal}\n`;
+        asc += `WIRE ${x + 224} 240 ${x + 224} 160\n`;
+        asc += `SYMBOL res ${x + 96} 256 R0\n`;
+        asc += `SYMATTR InstName R${num}_half\n`;
+        asc += `SYMATTR Value ${rhVal}\n`;
+        asc += `FLAG ${x + 112} 352 MID_${num}\n`;
+        // Unity buffer + bootstrap feedback E_fb
+        asc += `WIRE ${x + 272} 160 ${x + 224} 160\n`;
+        asc += `SYMBOL e ${x + 320} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_buf\n`;
+        asc += `SYMATTR Value 1.0\n`;
+        asc += `FLAG ${x + 272} 224 0\n`;
+        asc += `FLAG ${x + 320} 224 0\n`;
+        asc += `WIRE ${x + 352} 160 ${x + 320} 160\n`;
+        asc += `FLAG ${x + 352} 160 ${outNode}\n`;
+        asc += `FLAG ${x + 272} 304 ${outNode}\n`;
+        asc += `SYMBOL e ${x + 320} 288 R0\n`;
+        asc += `SYMATTR InstName E${num}_fb\n`;
+        asc += `SYMATTR Value ${mFb.toFixed(4)}\n`;
+        asc += `FLAG ${x + 272} 368 0\n`;
+        asc += `FLAG ${x + 320} 368 0\n`;
+        asc += `FLAG ${x + 320} 304 MID_${num}\n`;
       } else {
-        asc += `WIRE ${xBase + 128} 160 ${xBase} 160\n`;
-        asc += `FLAG ${xBase + 128} 160 OUT_${num}\n`;
+        asc += `SYMBOL e ${x + 144} 144 R0\n`;
+        asc += `SYMATTR InstName E${num}_amp\n`;
+        asc += `SYMATTR Value ${st.K.toFixed(4)}\n`;
+        asc += `FLAG ${x + 96} 224 0\n`;
+        asc += `FLAG ${x + 144} 224 0\n`;
+        asc += `WIRE ${x + 96} 160 ${x} 160\n`;
+        asc += `FLAG ${x + 144} 160 ${outNode}\n`;
       }
+
+      prevNode = outNode;
     });
 
-    const finalOut = `OUT_${circuitModel.stages.length}`;
-    asc += `TEXT 32 400 Left 2 !.ac dec 100 1 ${fStopSim}\n`;
-    asc += `TEXT 32 440 Left 2 ; FilterDesign Studio - ${approx} ${type}\n`;
+    if (circuitModel.divider && circuitModel.divider.needed) {
+      const xd = 160 + circuitModel.stages.length * 420;
+      asc += `TEXT ${xd} 48 Left 2 ; Output Gain Divider\n`;
+      asc += `FLAG ${xd} 160 ${prevNode}\n`;
+      asc += `SYMBOL res ${xd + 96} 144 R90\n`;
+      asc += `SYMATTR InstName Rx\n`;
+      asc += `SYMATTR Value ${circuitModel.divider.Rx.toExponential(3)}\n`;
+      asc += `WIRE ${xd + 144} 160 ${xd + 96} 160\n`;
+      asc += `WIRE ${xd + 144} 224 ${xd + 144} 160\n`;
+      asc += `SYMBOL res ${xd + 128} 208 R0\n`;
+      asc += `SYMATTR InstName Ry\n`;
+      asc += `SYMATTR Value ${circuitModel.divider.Ry.toExponential(3)}\n`;
+      asc += `FLAG ${xd + 144} 304 0\n`;
+      asc += `FLAG ${xd + 144} 160 FINAL_OUT\n`;
+    }
+
+    asc += `TEXT 32 420 Left 2 !.ac dec 100 ${fStartSim.toPrecision(3)} ${fStopSim.toPrecision(4)}\n`;
+    asc += `TEXT 32 460 Left 2 ; FilterDesign Studio - ${approx} ${type}\n`;
     return asc;
   }
 

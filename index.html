@@ -18,12 +18,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   
   <!-- KaTeX for crisp mathematical formulas -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" integrity="sha384-GvrOXuhMATgEsSwCs4smul74iXGOixntILdUW9XmUC6+HX0sLNAK3q71HotJqlAn" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js" integrity="sha384-cpW21h6RZv/phavutF+AuVYrr+dA8xD9zs6FwLpaCct6O9ctzYFfFr4dgmgccOTx" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
 
   <!-- Application Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <div class="app-container">
@@ -554,7 +554,7 @@
         <section class="tab-view" id="view-compare">
           <div class="view-header">
             <h1 class="view-title">Filtre Yaklaşımları Karşılaştırma Laboratuvarı</h1>
-            <p class="view-desc">Aynı kesim frekansı ve derece altında 4 temel yaklaşımın (Butterworth, Chebyshev Tip I, Ters Chebyshev ve Eliptik) genlik davranışını yan yana karşılaştırın.</p>
+            <p class="view-desc">Aynı kesim frekansı ve derece altında 5 temel yaklaşımın (Butterworth, Chebyshev Tip I, Ters Chebyshev, Eliptik ve Bessel-Thomson) genlik davranışını yan yana karşılaştırın.</p>
           </div>
 
           <div class="card">
@@ -611,6 +611,14 @@
                   <td>En Yüksek (En Dik)</td>
                   <td>Zayıf (Yüksek Faz Bozulması)</td>
                   <td>Yüksek (Hassas Bileşenler İster)</td>
+                </tr>
+                <tr>
+                  <td><strong>Bessel-Thomson</strong></td>
+                  <td>Maksimum Düz (Yumuşak Geçiş)</td>
+                  <td>Monotonik (Yavaş Düşüş)</td>
+                  <td>En Düşük</td>
+                  <td>En İyi (Maksimum Düz Grup Gecikmesi)</td>
+                  <td>En Düşük (Aşmasız Basamak Yanıtı)</td>
                 </tr>
               </tbody>
             </table>
@@ -850,9 +858,9 @@
   </div>
 
   <!-- Application Logic Scripts -->
-  <script src="filter-engine.js?v=20261208_v6"></script>
-  <script src="circuit-engine.js?v=20261206_v9"></script>
-  <script src="matlab-engine.js?v=20261123_v5"></script>
+  <script src="filter-engine.js?v=20261218_v7"></script>
+  <script src="circuit-engine.js?v=20261218_v10"></script>
+  <script src="matlab-engine.js?v=20261218_v6"></script>
   <script src="book-examples.js?v=20261123_v5"></script>
   <script src="book-content.js?v=20261210_v11"></script>
   <script src="filter-types-modal.js?v=20261123_v5"></script>
@@ -866,7 +874,7 @@
   <script src="active-filter-ltspice-data.js?v=20261217_v1"></script>
   <script src="active-filter-engine.js?v=20261217_v2"></script>
   <script src="active-filter-apps.js?v=20261217_v2"></script>
-  <script src="plotter.js?v=20261123_v7"></script>
-  <script src="app.js?v=20261217_v1"></script>
+  <script src="plotter.js?v=20261218_v8"></script>
+  <script src="app.js?v=20261218_v2"></script>
 </body>
 </html>

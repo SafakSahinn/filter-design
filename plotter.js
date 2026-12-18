@@ -87,7 +87,7 @@ const FilterPlotter = (() => {
       ctx.fillText(`${db} dB`, pad.left - 45, y + 4);
     }
 
-    // Passband & Stopband spec lines
+    // Passband & Stopband horizontal spec lines
     ctx.setLineDash([4, 4]);
     // -A_pass line
     ctx.strokeStyle = THEME.passLine;
@@ -104,6 +104,27 @@ const FilterPlotter = (() => {
     ctx.moveTo(pad.left, yStop);
     ctx.lineTo(pad.left + pw, yStop);
     ctx.stroke();
+
+    // Vertical f_pass and f_stop guide lines
+    const drawVGuide = (val, color, label) => {
+      if (!val || val < minF || val > maxF) return;
+      const x = xMap(val);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, pad.top);
+      ctx.lineTo(x, pad.top + ph);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = '600 9.5px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, pad.top + 11);
+      ctx.textAlign = 'left';
+    };
+    const fpList = Array.isArray(fpass) ? fpass : [fpass];
+    const fsList = Array.isArray(fstop) ? fstop : [fstop];
+    fpList.forEach((v, i) => drawVGuide(v, 'rgba(239, 68, 68, 0.7)', fpList.length > 1 ? `fp${i + 1}` : 'fp'));
+    fsList.forEach((v, i) => drawVGuide(v, 'rgba(107, 114, 128, 0.7)', fsList.length > 1 ? `fs${i + 1}` : 'fs'));
     ctx.setLineDash([]);
 
     // Curve
@@ -141,6 +162,21 @@ const FilterPlotter = (() => {
       }
     }
     ctx.textAlign = 'left';
+
+    // Store data for interactive hover readout
+    attachBodeHover(canvas, {
+      mode: 'mag',
+      freqs,
+      values: magDb,
+      pad,
+      pw,
+      ph,
+      logMinF,
+      logMaxF,
+      xMap,
+      yMap,
+      redraw: () => drawBodeMag(canvas, freqs, magDb, passDb, stopDb, fpass, fstop)
+    });
   }
 
   // Bode Phase Plot
@@ -224,6 +260,96 @@ const FilterPlotter = (() => {
     ctx.fillStyle = THEME.text;
     ctx.font = '600 12px Inter, sans-serif';
     ctx.fillText('Faz Yanıtı (Derece)', pad.left, pad.top - 16);
+
+    attachBodeHover(canvas, {
+      mode: 'phase',
+      freqs,
+      values: phaseDeg,
+      pad,
+      pw,
+      ph,
+      logMinF,
+      logMaxF,
+      xMap,
+      yMap,
+      redraw: () => drawBodePhase(canvas, freqs, phaseDeg)
+    });
+  }
+
+  function attachBodeHover(canvas, meta) {
+    canvas._bodeMeta = meta;
+    if (canvas._bodeHoverBound) return;
+    canvas._bodeHoverBound = true;
+
+    canvas.addEventListener('mousemove', (e) => {
+      const m = canvas._bodeMeta;
+      if (!m || !m.freqs || m.freqs.length === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      if (mx < m.pad.left || mx > m.pad.left + m.pw || my < m.pad.top || my > m.pad.top + m.ph) {
+        if (canvas._bodeHoverActive) {
+          canvas._bodeHoverActive = false;
+          m.redraw();
+        }
+        return;
+      }
+
+      const logF = m.logMinF + ((mx - m.pad.left) / m.pw) * (m.logMaxF - m.logMinF);
+      const targetF = Math.pow(10, logF);
+      // Nearest index via binary search
+      let lo = 0, hi = m.freqs.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (m.freqs[mid] < targetF) lo = mid + 1;
+        else hi = mid;
+      }
+      const idx = lo;
+      const fVal = m.freqs[idx];
+      const yVal = m.values[idx];
+      const px = m.xMap(fVal);
+      const py = Math.max(m.pad.top, Math.min(m.pad.top + m.ph, m.yMap(yVal)));
+
+      canvas._bodeHoverActive = true;
+      m.redraw();
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.strokeStyle = 'rgba(61, 90, 254, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(px, m.pad.top);
+      ctx.lineTo(px, m.pad.top + m.ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = m.mode === 'mag' ? THEME.accent : THEME.phaseLine;
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, 2 * Math.PI);
+      ctx.fill();
+
+      const label = m.mode === 'mag'
+        ? `${formatFreq(fVal)} Hz  |  ${yVal.toFixed(2)} dB`
+        : `${formatFreq(fVal)} Hz  |  ${yVal.toFixed(1)}°`;
+      ctx.font = '600 10.5px Inter, sans-serif';
+      const tw = ctx.measureText(label).width + 14;
+      const bx = (px + tw + 10 > m.pad.left + m.pw) ? px - tw - 8 : px + 8;
+      const by = Math.max(m.pad.top + 4, py - 24);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+      ctx.fillRect(bx, by, tw, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, bx + 7, by + 13.5);
+      ctx.restore();
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      if (canvas._bodeHoverActive && canvas._bodeMeta) {
+        canvas._bodeHoverActive = false;
+        canvas._bodeMeta.redraw();
+      }
+    });
   }
 
   // Pole-Zero Map (s-Plane)
@@ -257,10 +383,12 @@ const FilterPlotter = (() => {
     }
     maxR = Math.max(1.2, maxR * 1.25);
 
-    const scale = Math.max(0.1, (size / 2) / maxR);
-    const circleRadius = Math.max(1, scale * 1.0); // Unit circle / cutoff circle
+    const scale = Math.max(1e-6, (size / 2) / maxR);
+    // Draw unit circle (r=1.0) if visible, otherwise draw reference circle at max pole radius
+    const refVal = (scale * 1.0 >= 12) ? 1.0 : (maxR / 1.25);
+    const circleRadius = Math.max(12, scale * refVal);
 
-    // Background circle (reference radius = 1.0)
+    // Background reference circle
     ctx.strokeStyle = THEME.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -336,6 +464,21 @@ const FilterPlotter = (() => {
       ctx.fillText('× Kutup', w - pad - 48, pad - 16);
     }
     ctx.textAlign = 'left';
+
+    // Store data for interactive hover readout
+    attachBodeHover(canvas, {
+      mode: 'mag',
+      freqs,
+      values: magDb,
+      pad,
+      pw,
+      ph,
+      logMinF,
+      logMaxF,
+      xMap,
+      yMap,
+      redraw: () => drawBodeMag(canvas, freqs, magDb, passDb, stopDb, fpass, fstop)
+    });
   }
 
   // Step Response Plot
@@ -359,8 +502,12 @@ const FilterPlotter = (() => {
     if (!times || times.length === 0) return;
 
     const maxT = times[times.length - 1] || 1;
-    const minVal = -0.2;
-    const maxVal = 1.4;
+    let dataMin = Math.min(...stepValues);
+    let dataMax = Math.max(...stepValues);
+    if (!isFinite(dataMin) || !isFinite(dataMax)) { dataMin = -0.2; dataMax = 1.4; }
+    const span = Math.max(0.4, dataMax - dataMin);
+    const minVal = Math.min(-0.2, Math.floor((dataMin - span * 0.12) * 5) / 5);
+    const maxVal = Math.max(1.2, Math.ceil((dataMax + span * 0.12) * 5) / 5);
 
     const xMap = (t) => pad.left + (t / maxT) * pw;
     const yMap = (val) => pad.top + ((maxVal - val) / (maxVal - minVal)) * ph;
@@ -381,7 +528,10 @@ const FilterPlotter = (() => {
       ctx.fillText(formatTime(tVal), x - 12, pad.top + ph + 16);
     }
 
-    for (let v = 0; v <= 1.4; v += 0.2) {
+    const yTicks = 6;
+    const yStep = (maxVal - minVal) / yTicks;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = minVal + i * yStep;
       const y = yMap(v);
       ctx.beginPath();
       ctx.moveTo(pad.left, y);
@@ -389,7 +539,7 @@ const FilterPlotter = (() => {
       ctx.stroke();
 
       ctx.fillStyle = THEME.muted;
-      ctx.fillText(v.toFixed(1), pad.left - 35, y + 4);
+      ctx.fillText(v.toFixed(2), pad.left - 42, y + 4);
     }
 
     // Target 1.0 dashed line
@@ -424,9 +574,11 @@ const FilterPlotter = (() => {
   }
 
   function formatFreq(f) {
-    if (f >= 1e6) return (f / 1e6).toFixed(0) + 'M';
-    if (f >= 1e3) return (f / 1e3).toFixed(0) + 'k';
-    return f.toFixed(0);
+    if (f >= 1e6) return (f / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (f >= 1e3) return (f / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    if (f >= 10) return f.toFixed(0);
+    if (f >= 1) return f.toFixed(1).replace(/\.0$/, '');
+    return f.toFixed(2);
   }
 
   function formatTime(t) {

@@ -784,13 +784,14 @@ document.addEventListener('DOMContentLoaded', () => {
       { el: els.orderInput, prop: 'order' }
     ];
 
+    const debouncedRecalculate = debounce(() => recalculateAll(), 120);
     numInputs.forEach(({ el, prop }) => {
       if (!el) return;
       el.addEventListener('input', () => {
         const val = parseFloat(el.value);
         if (!isNaN(val) && val > 0) {
           state[prop] = val;
-          recalculateAll();
+          debouncedRecalculate();
         }
       });
     });
@@ -1029,8 +1030,17 @@ document.addEventListener('DOMContentLoaded', () => {
     updateAdvancedSettingsSummary();
     updateSummaryBanner(effectiveN, filterModel, circuitModel);
 
-    // 5b. Render Live Analytical Calculation Steps & Substituted Formulas (Chapters 1-4)
-    renderComprehensiveFormulas(proto, filterModel, circuitModel, effectiveN);
+    // 5b. Lazy-render Live Analytical Calculation Steps (only when accordion or modal is visible)
+    state._lastFormulaArgs = [proto, filterModel, circuitModel, effectiveN];
+    const stepsBody = document.getElementById('analyticalStepsBody');
+    const isAccordionOpen = stepsBody && stepsBody.style.display !== 'none';
+    const isModalOpen = els.formulaModalOverlay && els.formulaModalOverlay.style.display !== 'none' && els.formulaModalOverlay.style.display !== '';
+    if (isAccordionOpen || isModalOpen) {
+      renderComprehensiveFormulas(proto, filterModel, circuitModel, effectiveN);
+      state._formulasDirty = false;
+    } else {
+      state._formulasDirty = true;
+    }
 
     // 6. Draw Plots
     drawAllPlots();
@@ -1627,11 +1637,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const accordionBtn = els.btnToggleAnalyticalStepsAccordion;
     const textEl = els.analyticalStepsToggleText;
 
+    const flushLazyFormulas = () => {
+      if (state._formulasDirty && state._lastFormulaArgs) {
+        renderComprehensiveFormulas(...state._lastFormulaArgs);
+        state._formulasDirty = false;
+      }
+    };
+
     const doToggle = () => {
       if (!bodyEl) return;
       const isHidden = bodyEl.style.display === 'none';
       bodyEl.style.display = isHidden ? 'block' : 'none';
       if (textEl) textEl.textContent = isHidden ? '▾ Çözüm Adımlarını Gizle' : '▸ Çözüm Adımlarını Göster';
+      if (isHidden) flushLazyFormulas();
     };
 
     if (accordionBtn) {
@@ -1652,6 +1670,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (els.btnOpenFormulaModal && els.formulaModalOverlay) {
       els.btnOpenFormulaModal.addEventListener('click', (e) => {
         e.stopPropagation();
+        flushLazyFormulas();
         els.formulaModalOverlay.style.display = 'flex';
         if (window.renderMathInElement && els.formulaModalBody) {
           window.renderMathInElement(els.formulaModalBody, {
@@ -1688,6 +1707,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Simplified Beginner-Friendly Controls (Quick-Start, Presets, Advanced Drawer, Validation)
   function setupSimplifiedUIControls() {
+    // 0. Universal Accessibility: Modal ARIA + Escape close + Sidebar keyboard navigation
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        if (overlay.classList.contains('open')) {
+          overlay.classList.remove('open');
+        }
+        if (overlay.style.display && overlay.style.display !== 'none') {
+          overlay.style.display = 'none';
+        }
+      });
+    });
+
+    document.querySelectorAll('.nav-item').forEach(item => {
+      if (!item.hasAttribute('tabindex')) item.setAttribute('tabindex', '0');
+      if (!item.hasAttribute('role')) item.setAttribute('role', 'button');
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          item.click();
+        }
+      });
+    });
+
     // 1. Quick-Start Guide Banner (dismissible & toggleable)
     const STORAGE_KEY = 'filterdesign_hide_quickstart';
     try {
@@ -1778,6 +1826,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function validateFrequenciesUI() {
     if (!els.freqValidationAlert || !els.freqValidationText) return;
+    if (state.passDb >= state.stopDb) {
+      els.freqValidationText.textContent = '⚠️ Geçirme bandı zayıflaması (a_pass), durdurma bandı zayıflamasından (a_stop) küçük olmalıdır.';
+      els.freqValidationAlert.style.display = 'flex';
+      return;
+    }
+
     if (state.calcMode === 'normalized') {
       if (state.fstop <= 1.0) {
         els.freqValidationText.textContent = '⚠️ Normalize modda durdurma oranı (Ω_s) 1.0 değerinden büyük olmalıdır.';
@@ -1819,16 +1873,24 @@ document.addEventListener('DOMContentLoaded', () => {
   function drawAllPlots() {
     if (!state.filterModel) return;
 
-    const isBand = state.type === 'bandpass' || state.type === 'bandstop';
-    const isRadS = state.unit === 'rad/s';
+    const isNorm = state.calcMode === 'normalized';
+    const isBand = !isNorm && (state.type === 'bandpass' || state.type === 'bandstop');
+    const isRadS = isNorm ? true : (state.unit === 'rad/s');
 
     const toHz = (v) => (isRadS ? v / (2 * Math.PI) : v);
-    const fpHz = isBand ? [toHz(state.fpass), toHz(state.fpass2)] : toHz(state.fpass);
-    const fsHz = isBand ? [toHz(state.fstop), toHz(state.fstop2)] : toHz(state.fstop);
+    const fpHz = isNorm ? toHz(1.0) : (isBand ? [toHz(state.fpass), toHz(state.fpass2)] : toHz(state.fpass));
+    const fsHz = isNorm ? toHz(state.fstop) : (isBand ? [toHz(state.fstop), toHz(state.fstop2)] : toHz(state.fstop));
 
-    let fMin = isBand ? Math.min(fpHz[0], fsHz[0]) / 5 : fpHz / 10;
-    let fMax = isBand ? Math.max(fpHz[1], fsHz[1]) * 5 : fsHz * 10;
-    fMin = Math.max(0.01, fMin);
+    let fMin, fMax;
+    if (isBand) {
+      fMin = Math.min(fpHz[0], fsHz[0]) / 5;
+      fMax = Math.max(fpHz[1], fsHz[1]) * 5;
+    } else {
+      fMin = Math.min(fpHz, fsHz) / 10;
+      fMax = Math.max(fpHz, fsHz) * 10;
+    }
+    fMin = Math.max(1e-4, fMin);
+    fMax = Math.max(fMin * 10, fMax);
 
     // Compute frequency response
     const resp = FilterMath.computeFrequencyResponse(state.filterModel, fMin, fMax, 350);
@@ -1887,7 +1949,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ? [toHz(state.fpass), toHz(state.fpass2), toHz(state.fstop), toHz(state.fstop2)]
       : [toHz(state.fpass), toHz(state.fstop)];
 
-    const fMin = Math.max(1, Math.min(...allHz) / (isBand ? 5 : 10));
+    const fMin = Math.max(1e-4, Math.min(...allHz) / (isBand ? 5 : 10));
     const fMax = Math.max(fMin * 10, Math.max(...allHz) * (isBand ? 5 : 10));
     const logMinF = Math.log10(fMin);
     const logMaxF = Math.log10(fMax);
@@ -1946,7 +2008,8 @@ document.addEventListener('DOMContentLoaded', () => {
       { id: 'butterworth', name: 'Butterworth', color: '#3d5afe' },
       { id: 'chebyshev', name: 'Chebyshev I', color: '#ef4444' },
       { id: 'inv_chebyshev', name: 'Ters Chebyshev', color: '#10b981' },
-      { id: 'elliptic', name: 'Eliptik (Cauer)', color: '#8b5cf6' }
+      { id: 'elliptic', name: 'Eliptik', color: '#8b5cf6' },
+      { id: 'bessel', name: 'Bessel', color: '#f59e0b' }
     ];
 
     approxList.forEach((app, idx) => {
@@ -1966,7 +2029,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.stroke();
 
       // Legend entry evenly spaced across plot width
-      const itemW = pw / 4;
+      const itemW = pw / approxList.length;
       const legX = pad.left + idx * itemW + 4;
       ctx.fillStyle = app.color;
       ctx.fillRect(legX, pad.top - 22, 10, 10);

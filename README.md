@@ -22,6 +22,7 @@ Bu proje, Les Thede tarafından yazılan **"Practical Analog and Digital Filter 
   * **Chebyshev Tip I Yaklaşımı:** Geçirme bandında eşit dalgalanma (equiripple), Chebyshev polinomları $C_n(\omega)$, elips kutup dağılımı ($D = \frac{1}{n}\sinh^{-1}(1/\epsilon)$, $a = \sinh D$, $b = \cosh D$).
   * **Ters Chebyshev (Tip II) Yaklaşımı:** Geçirme bandında düz, durdurma bandında dalgalı, $j\omega$ sanal eksenindeki sonlu iletim sıfırları ($\omega_{z,m} = 1/\cos\phi_m$).
   * **Eliptik (Cauer) Yaklaşımı:** Hem geçirme hem durdurma bandında çift eşit dalgalı, en dik geçiş bandı ve Jacobi eliptik fonksiyonları $cd(u, k)$.
+  * **Bessel-Thomson Yaklaşımı:** Maksimum düz grup gecikmesi (lineer faz) ve aşmasız basamak yanıtı için $a_{\text{pass}}$ kesim noktasına ölçeklenmiş kutuplar.
 * **Bölüm 3: Normalize Olmayan Filtreler ve Frekans Dönüşümleri (Transformations)**
   * $2\pi f$ açısal frekans dönüşümü: $\omega = 2\pi f \iff f = \frac{\omega}{2\pi}$.
   * **Alçak Geçiren Dönüşümü ($S \leftarrow s/\omega_0$):** 1. ve 2. derece faktör katsayılarının ($b_1 = B_1 \omega_0, \; b_2 = B_2 \omega_0^2$) ölçeklenmesi.
@@ -49,7 +50,7 @@ Bu proje, Les Thede tarafından yazılan **"Practical Analog and Digital Filter 
 * **Normalize Olmayan (Unnormalized) Filtre Tasarımı (Bölüm 3 & 4):**
   * Gerçek frekans girdileri ($\text{Hz}$ veya $\text{rad/s}$).
   * 4 Filtre Seçicilik Türü: Alçak Geçiren, Yüksek Geçiren, Bant Geçiren, Bant Söndüren.
-  * 4 Yaklaşım Türü: Butterworth, Chebyshev Tip I, Ters Chebyshev, Eliptik.
+  * 5 Yaklaşım Türü: Butterworth, Chebyshev Tip I, Ters Chebyshev, Eliptik ve Bessel-Thomson.
   * Frekans dönüşümleri, transfer fonksiyonları ve op-amp aktif devre sentezi.
 * **Normalize Prototip Tasarımı ($\Omega_p = 1.0\text{ rad/s}$ / Bölüm 2):**
   * $\Omega_p = 1.0\text{ rad/s}$ normalize alçak geçiren prototipe kilitli analiz.
@@ -94,13 +95,19 @@ Her bölümün konusu için bağımsız, ayrıntılı matematiksel türetimler, 
 * Dirençler ($R_1, R_2, R_A, R_B$), kondansatörler ($C_1, C_2$), op-amp sembolleri ve çıkış kazanç dengeleme bölücüsü ($R_x, R_y$).
 * E12 ve E24 standart ticari bileşen yuvarlama desteği.
 
-### 7. 💻 MATLAB / GNU Octave & SPICE Kod Üreticisi
-* Çalıştırılabilir `.m` scripti: frekans dönüşümü, transfer fonksiyonu tanımlama, `bode()`, `pzmap()` ve `step()` analizleri.
-* LTSpice / PSpice uyumlu devre simülasyon netlisti (`.cir`).
-* Tek tıkla panoya kopyalama ve `.m` dosyası olarak indirme.
+### 7. 💻 MATLAB / GNU Octave, SPICE (`.cir`) & LTspice (`.asc`) Kod Üreticisi
+* Çalıştırılabilir `.m` scripti: frekans dönüşümü, transfer fonksiyonu tanımlama, `besself` + `lp2hp/bp/bs`, `freqs()`, `pzmap()` ve `step()` analizleri.
+* Tüm topolojileri (`LP`, `HP`, `BP`, `Twin-T Notch`) kapsayan SPICE netlisti (`.cir`) ve aktif VCVS/kat bağlantılı LTspice şematiği (`.asc`).
+* Tek tıkla panoya kopyalama ve dosya olarak indirme.
 
 ### 8. ⚖️ Filtre Karşılaştırma Laboratuvarı
-* Butterworth, Chebyshev Tip I, Ters Chebyshev ve Eliptik yaklaşımlarının aynı tolerans ve frekanslar altındaki frekans büyüklük eğrilerini tek kanvasta 4 farklı renkle üst üste bindirerek karşılaştırma.
+* Butterworth, Chebyshev Tip I, Ters Chebyshev, Eliptik ve Bessel-Thomson yaklaşımlarının aynı tolerans ve frekanslar altındaki genlik eğrilerini tek kanvasta 5 farklı renkle üst üste bindirerek karşılaştırma.
+
+### 9. 🧪 İleri Laboratuvar ve Eğitim Araçları
+* **Aktif Filtre Proje Laboratuvarı (GIC, FDNR & OTA-C):** Modifiye Düğüm Analizi (MNA) tabanlı interaktif gerçek zamanlı simülatör ve gömülü LTspice referans doğrulaması (`active-filter-engine.js`, `active-filter-apps.js`).
+* **Monte Carlo Tolerans Analizi (`monte-carlo-modal.js`):** %1 / %5 / %10 bileşen toleranslarıyla istatistiksel sapma simülasyonu.
+* **Anahtarlamalı Kapasitör / Switched-Capacitor Lab (`sc-modal.js`):** Saat frekansı $f_{\text{clk}}$ ile programlanabilir SC filtre sentezi.
+* **Sınav Simülatörü (`quiz-modal.js`) & Otomatik Laboratuvar Raporu (`lab-report-modal.js`):** Çok sayfalı PDF yazdırma destekli mühendislik raporu ve etkileşimli sınav soruları.
 
 ---
 
@@ -120,8 +127,27 @@ Filter Design/
 ├── approx-modal.js         # Klasik Normalize Yaklaşımlar Pop-up Modülü (Örnek 2.1 - 2.10)
 ├── transform-modal.js      # Frekans Dönüşümleri Pop-up Modülü (Örnek 3.1 - 3.9)
 ├── circuit-modal.js        # Op-Amp Aktif Devreler Pop-up Modülü (Örnek 4.1 - 4.6)
-├── plotter.js              # Yüksek çözünürlüklü Canvas grafik çizim motoru (Bode, Kutup-Sıfır, Basamak)
+├── monte-carlo-modal.js    # Monte Carlo tolerans ve hassasiyet analizi modalı
+├── sc-modal.js             # Anahtarlamalı kapasitör (Switched-Capacitor) laboratuvarı
+├── quiz-modal.js           # Etkileşimli filtre tasarımı sınav simülatörü
+├── lab-report-modal.js     # Yazdırılabilir mühendislik laboratuvar raporu üreticisi
+├── active-filter-engine.js # GIC, FDNR ve OTA-C devreleri için MNA (Modified Nodal Analysis) çözücüsü
+├── active-filter-apps.js   # Aktif Filtre Proje Laboratuvarı arayüzü
+├── active-filter-ltspice-data.js # Gömülü LTspice referans karşılaştırma verileri
+├── plotter.js              # Yüksek çözünürlüklü etkileşimli Canvas grafik motoru (hover, kılavuzlar)
+├── tests/                  # Node.js yerleşik `node:test` otomatik doğrulama test paketi
+├── .github/workflows/      # GitHub Actions CI (sözdizimi + otomatik birim testleri)
+├── NOTLAR.md               # Teknik mimari ve geliştirici devir rehberi
 └── README.md               # Proje belgelendirmesi
+```
+
+---
+
+## 🧪 Otomatik Testler
+
+Proje, sıfır harici bağımlılıkla Node.js yerleşik `node:test` modülünü kullanır:
+```bash
+node --test tests/*.test.js
 ```
 
 ---

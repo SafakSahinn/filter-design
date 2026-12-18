@@ -113,6 +113,7 @@ const CircuitEngine = (() => {
           R = findNearestStandard(R, E24);
           if (RB > 0) RB = findNearestStandard(RB, E24);
           RA = findNearestStandard(RA, E24);
+          K = RB > 0 ? (1 + RB / RA) : 1.0;
         }
 
         Ktot *= K;
@@ -185,6 +186,7 @@ const CircuitEngine = (() => {
           R = findNearestStandard(R, E24);
           if (RB > 0) RB = findNearestStandard(RB, E24);
           RA = findNearestStandard(RA, E24);
+          K = RB > 0 ? (1 + RB / RA) : 1.0;
         }
 
         Ktot *= K;
@@ -214,23 +216,22 @@ const CircuitEngine = (() => {
           }
         });
       } else if (st.stageType === 'bandpass_2nd') {
-        // Section 4.4, Figure 4.8: Sallen-Key Bandpass active stage
-        // Center frequency w0, Q factor
+        // Section 4.4, Figure 4.8: Equal-Component Sallen-Key Bandpass
+        // R1 = R2 = Rf = sqrt(2) / (w0 * C), C1 = C2 = C, K = 4 - sqrt(2) / Q
         let C = baseC;
         const w0 = st.w0;
         const Q = Math.max(0.5, st.Q);
-        const R1 = Q / (w0 * C);
-        const R2 = 1 / (2 * Q * w0 * C);
-        const K = 2.0;
+        let R = Math.SQRT2 / (w0 * C);
+        let K = Math.max(1.05, 4 - Math.SQRT2 / Q);
         let RA = baseRA;
         let RB = (K - 1) * RA;
 
-        let r1_f = R1, r2_f = R2, c_f = C;
         if (useStandard) {
-          c_f = findNearestStandard(C, E12);
-          r1_f = findNearestStandard(R1, E24);
-          r2_f = findNearestStandard(R2, E24);
+          C = findNearestStandard(C, E12);
+          R = findNearestStandard(R, E24);
+          RA = findNearestStandard(RA, E24);
           RB = findNearestStandard(RB, E24);
+          K = 1 + RB / RA;
         }
 
         Ktot *= K;
@@ -243,58 +244,72 @@ const CircuitEngine = (() => {
           w0: w0,
           Q: Q,
           components: {
-            R1: r1_f,
-            R2: r2_f,
-            C1: c_f,
-            C2: c_f,
+            R1: R,
+            R2: R,
+            Rf: R,
+            C1: C,
+            C2: C,
             RA: RA,
             RB: RB
           },
           labels: {
-            R1: formatResistor(r1_f),
-            R2: formatResistor(r2_f),
-            C1: formatCapacitor(c_f),
-            C2: formatCapacitor(c_f),
+            R1: formatResistor(R),
+            R2: formatResistor(R),
+            Rf: formatResistor(R),
+            C1: formatCapacitor(C),
+            C2: formatCapacitor(C),
             RA: formatResistor(RA),
             RB: formatResistor(RB)
           }
         });
-      } else if (st.stageType === 'notch_lowpass' || st.stageType === 'notch_bandstop') {
-        // Section 4.5 & 4.6, Figure 4.10 / 4.12: Twin-Tee Notch Stage
-        // Implements complex zeros on jw axis
+      } else if (st.stageType === 'notch_lowpass' || st.stageType === 'notch_bandstop' || st.stageType === 'notch_bandpass') {
+        // Section 4.5 & 4.6, Figure 4.10 / 4.12: Active Twin-T Notch Stage
+        // Uses transmission zero wz when present (for Inv. Chebyshev / Elliptic)
         let C = baseC;
-        const w0 = st.w0;
-        let R = 1 / (w0 * C);
+        const wz = (st.zeros && st.zeros.length > 0 && Math.abs(st.zeros[0].im) > 1e-9)
+          ? Math.abs(st.zeros[0].im)
+          : st.w0;
+        let R = 1 / (wz * C);
         const Q = Math.max(0.5, st.Q);
-        const K = 2 - 1 / (2 * Q);
+        // Active Twin-T bootstrap feedback: m = RA/(RA+RB) = 1 - 1/(4*Q) => RB/RA = 1/(4*Q - 1)
         let RA = baseRA;
-        let RB = (K > 1) ? (K - 1) * RA : 0;
+        let RB = RA / Math.max(0.05, 4 * Q - 1);
+        let K = 1.0; // Unity-gain output buffer
 
-        let C_half = C * 2;
+        let C_double = C * 2;
         let R_half = R / 2;
 
         if (useStandard) {
           C = findNearestStandard(C, E12);
           R = findNearestStandard(R, E24);
-          C_half = findNearestStandard(C_half, E12);
+          C_double = findNearestStandard(C_double, E12);
           R_half = findNearestStandard(R_half, E24);
-          if (RB > 0) RB = findNearestStandard(RB, E24);
+          RA = findNearestStandard(RA, E24);
+          RB = findNearestStandard(RB, E24);
         }
 
         Ktot *= K;
 
+        const topoName = st.stageType === 'notch_lowpass'
+          ? 'Twin-T Aktif Çentik (Alçak Geçiren Sıfırı)'
+          : st.stageType === 'notch_bandpass'
+            ? 'Twin-T Aktif Çentik (Bant Geçiren Sıfırı)'
+            : 'Twin-T Active Notch Stage';
+
         stages.push({
           stageNum: m,
-          topology: 'Twin-T Active Notch Stage',
+          topology: topoName,
           type: 'twin_tee_notch',
           K: K,
-          w0: w0,
+          mFb: RA / (RA + RB),
+          w0: st.w0,
+          wz: wz,
           Q: Q,
           components: {
             R: R,
             R_half: R_half,
             C: C,
-            C_double: C_half,
+            C_double: C_double,
             RA: RA,
             RB: RB
           },
@@ -302,9 +317,9 @@ const CircuitEngine = (() => {
             R: formatResistor(R),
             R_half: formatResistor(R_half),
             C: formatCapacitor(C),
-            C_double: formatCapacitor(C_half),
+            C_double: formatCapacitor(C_double),
             RA: formatResistor(RA),
-            RB: RB > 0 ? formatResistor(RB) : 'Short'
+            RB: formatResistor(RB)
           }
         });
       }
@@ -487,7 +502,51 @@ const CircuitEngine = (() => {
         <line x1="185" y1="225" x2="185" y2="245" stroke="#2f2e2b" stroke-width="2" />
         <line x1="180" y1="229" x2="180" y2="241" stroke="#2f2e2b" stroke-width="2" />
       `;
-    } else if (stage.type === 'highpass_2nd' || stage.type === 'highpass_1st') {
+    } else if (stage.type === 'highpass_1st') {
+      // 1st Order Highpass (Fig 4.6) - Series C1, Shunt R1 to GND + Unity-Gain Buffer
+      svgInner = `
+        <!-- Input -->
+        <line x1="30" y1="115" x2="95" y2="115" stroke="#2f2e2b" stroke-width="2.5" />
+        <circle cx="30" cy="115" r="4.5" fill="#3d5afe" />
+        <text x="20" y="98" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#2f2e2b">${isFirst ? 'V_in' : 'In'}</text>
+
+        <!-- Series Capacitor C1 -->
+        <line x1="95" y1="98" x2="95" y2="132" stroke="#2f2e2b" stroke-width="3" />
+        <line x1="104" y1="98" x2="104" y2="132" stroke="#2f2e2b" stroke-width="3" />
+        <text x="100" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#3d5afe">C₁ = ${stage.labels.C1}</text>
+        <line x1="104" y1="115" x2="180" y2="115" stroke="#2f2e2b" stroke-width="2.5" />
+        <circle cx="180" cy="115" r="4" fill="#2f2e2b" />
+
+        <!-- Shunt Resistor R1 to GND -->
+        <line x1="180" y1="115" x2="180" y2="155" stroke="#2f2e2b" stroke-width="2.5" />
+        <rect x="168" y="155" width="24" height="50" rx="3" fill="#ffffff" stroke="#2f2e2b" stroke-width="2.5" />
+        <text x="200" y="184" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#3d5afe">R₁ = ${stage.labels.R1}</text>
+        <line x1="180" y1="205" x2="180" y2="230" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="168" y1="230" x2="192" y2="230" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="173" y1="235" x2="187" y2="235" stroke="#2f2e2b" stroke-width="2" />
+        <line x1="177" y1="240" x2="183" y2="240" stroke="#2f2e2b" stroke-width="1.5" />
+
+        <!-- Wire to Op-Amp + -->
+        <line x1="180" y1="115" x2="270" y2="115" stroke="#2f2e2b" stroke-width="2.5" />
+
+        <!-- Op-Amp Buffer Triangle -->
+        <polygon points="270,75 270,195 370,135" fill="#fbfbfa" stroke="#2f2e2b" stroke-width="2.5" />
+        <text x="280" y="121" font-family="Inter, sans-serif" font-size="16" font-weight="bold" fill="#2f2e2b">+</text>
+        <text x="280" y="160" font-family="Inter, sans-serif" font-size="18" font-weight="bold" fill="#2f2e2b">−</text>
+
+        <!-- Unity Feedback Wire -->
+        <line x1="270" y1="155" x2="245" y2="155" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="245" y1="155" x2="245" y2="225" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="245" y1="225" x2="415" y2="225" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="415" y1="225" x2="415" y2="135" stroke="#2f2e2b" stroke-width="2.5" />
+
+        <!-- Output -->
+        <line x1="370" y1="135" x2="475" y2="135" stroke="#2f2e2b" stroke-width="2.5" />
+        <circle cx="415" cy="135" r="4" fill="#2f2e2b" />
+        <circle cx="475" cy="135" r="4.5" fill="#3d5afe" />
+        <text x="485" y="140" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#2f2e2b">${isLast ? 'V_out' : 'Out'}</text>
+      `;
+    } else if (stage.type === 'highpass_2nd') {
       // 2nd Order Highpass (Fig 4.5) - C1, C2 series, R1, R2 to feedback and GND
       svgInner = `
         <!-- Input -->
@@ -599,13 +658,21 @@ const CircuitEngine = (() => {
         <text x="300" y="125" font-family="Inter, sans-serif" font-size="16" font-weight="bold" fill="#2f2e2b">+</text>
         <text x="300" y="155" font-family="Inter, sans-serif" font-size="18" font-weight="bold" fill="#2f2e2b">−</text>
 
-        <!-- Feedback Capacitor C2 from Out back to Node 160,120 -->
+        <!-- Shunt Capacitor C2 from Node 160,120 to GND -->
+        <line x1="160" y1="120" x2="160" y2="160" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="148" y1="160" x2="172" y2="160" stroke="#2f2e2b" stroke-width="3" />
+        <line x1="148" y1="168" x2="172" y2="168" stroke="#2f2e2b" stroke-width="3" />
+        <text x="142" y="168" text-anchor="end" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#3d5afe">C_2 = ${stage.labels.C2}</text>
+        <line x1="160" y1="168" x2="160" y2="205" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="150" y1="205" x2="170" y2="205" stroke="#2f2e2b" stroke-width="2" />
+        <line x1="154" y1="209" x2="166" y2="209" stroke="#2f2e2b" stroke-width="2" />
+
+        <!-- Feedback Resistor Rf from Out back to Node 160,120 -->
         <line x1="160" y1="120" x2="160" y2="50" stroke="#2f2e2b" stroke-width="2.5" />
-        <line x1="160" y1="50" x2="260" y2="50" stroke="#2f2e2b" stroke-width="2.5" />
-        <line x1="260" y1="38" x2="260" y2="62" stroke="#2f2e2b" stroke-width="3" />
-        <line x1="268" y1="38" x2="268" y2="62" stroke="#2f2e2b" stroke-width="3" />
-        <text x="264" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#3d5afe">C_2 = ${stage.labels.C2}</text>
-        <line x1="268" y1="50" x2="410" y2="50" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="160" y1="50" x2="235" y2="50" stroke="#2f2e2b" stroke-width="2.5" />
+        <rect x="235" y="38" width="55" height="24" rx="3" fill="#ffffff" stroke="#2f2e2b" stroke-width="2.5" />
+        <text x="262" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#3d5afe">R_f = ${stage.labels.Rf}</text>
+        <line x1="290" y1="50" x2="410" y2="50" stroke="#2f2e2b" stroke-width="2.5" />
         <line x1="410" y1="50" x2="410" y2="130" stroke="#2f2e2b" stroke-width="2.5" />
 
         <!-- Op-Amp Output -->
@@ -697,7 +764,14 @@ const CircuitEngine = (() => {
         <circle cx="470" cy="120" r="4.5" fill="#3d5afe" />
         <text x="480" y="125" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#2f2e2b">Out</text>
 
-        <!-- Feedback to Twin-T midpoint (145, 120) & inverting input -->
+        <!-- Unity-gain buffer feedback on Op-Amp -->
+        <line x1="270" y1="140" x2="252" y2="140" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="252" y1="140" x2="252" y2="188" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="252" y1="188" x2="380" y2="188" stroke="#2f2e2b" stroke-width="2.5" />
+        <line x1="380" y1="188" x2="380" y2="120" stroke="#2f2e2b" stroke-width="2.5" />
+        <circle cx="380" cy="120" r="3.5" fill="#2f2e2b" />
+
+        <!-- Bootstrap feedback divider (RB, RA) connected to Twin-T midpoint (145, 120) -->
         <line x1="400" y1="120" x2="400" y2="235" stroke="#2f2e2b" stroke-width="2.5" />
         <rect x="330" y="223" width="55" height="24" rx="3" fill="#ffffff" stroke="#2f2e2b" stroke-width="2.5" />
         <line x1="400" y1="235" x2="385" y2="235" stroke="#2f2e2b" stroke-width="2.5" />
@@ -705,12 +779,15 @@ const CircuitEngine = (() => {
 
         <line x1="330" y1="235" x2="290" y2="235" stroke="#2f2e2b" stroke-width="2.5" />
         <circle cx="290" cy="235" r="4" fill="#2f2e2b" />
-        <line x1="290" y1="235" x2="290" y2="140" stroke="#2f2e2b" stroke-width="2.5" />
-        <line x1="290" y1="140" x2="270" y2="140" stroke="#2f2e2b" stroke-width="2.5" />
+        <!-- Wire from RA/RB tap (290, 235) to Twin-T midpoint (145, 120) -->
+        <line x1="290" y1="235" x2="290" y2="205" stroke="#3d5afe" stroke-width="2" stroke-dasharray="4,2" />
+        <line x1="290" y1="205" x2="48" y2="205" stroke="#3d5afe" stroke-width="2" stroke-dasharray="4,2" />
+        <line x1="48" y1="205" x2="48" y2="120" stroke="#3d5afe" stroke-width="2" stroke-dasharray="4,2" />
+        <line x1="48" y1="120" x2="145" y2="120" stroke="#3d5afe" stroke-width="2" stroke-dasharray="4,2" />
 
         <line x1="290" y1="235" x2="240" y2="235" stroke="#2f2e2b" stroke-width="2.5" />
         <rect x="185" y="223" width="55" height="24" rx="3" fill="#ffffff" stroke="#2f2e2b" stroke-width="2.5" />
-        <text x="212" y="215" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#3d5afe">R_A = ${stage.labels.RA}</text>
+        <text x="212" y="261" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#3d5afe">R_A = ${stage.labels.RA}</text>
         <line x1="185" y1="235" x2="165" y2="235" stroke="#2f2e2b" stroke-width="2.5" />
         <line x1="165" y1="225" x2="165" y2="245" stroke="#2f2e2b" stroke-width="2" />
       `;
@@ -726,12 +803,6 @@ const CircuitEngine = (() => {
         </div>
         <div class="stage-svg-wrap">
           <svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" class="stage-svg">
-            <defs>
-              <linearGradient id="opampGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#ffffff"/>
-                <stop offset="100%" stop-color="#f7f6f3"/>
-              </linearGradient>
-            </defs>
             ${svgInner}
           </svg>
         </div>

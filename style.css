@@ -2349,6 +2349,11 @@ body {
 }
 
 @media print {
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -2357,18 +2362,24 @@ body {
     visibility: visible;
   }
   #formulaModalOverlay, #labReportModalOverlay {
-    position: absolute;
+    position: absolute !important;
     left: 0;
     top: 0;
     width: 100%;
-    background: none;
+    height: auto !important;
+    overflow: visible !important;
+    background: none !important;
+    display: block !important;
+    padding: 0 !important;
   }
-  .modal-container, .modal-card {
+  .modal-container, .modal-card, .modal-body {
     box-shadow: none !important;
     border: none !important;
     max-width: 100% !important;
     width: 100% !important;
     max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
   }
   #closeFormulaModalBtn, #btnPrintFormulaReportBtn,
   #closeLabReportModalBtn, #btnPrintReportBtn {
