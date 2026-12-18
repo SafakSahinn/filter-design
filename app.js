@@ -1707,22 +1707,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Simplified Beginner-Friendly Controls (Quick-Start, Presets, Advanced Drawer, Validation)
   function setupSimplifiedUIControls() {
-    // 0. Universal Accessibility: Modal ARIA + Escape close + Sidebar keyboard navigation
-    document.querySelectorAll('.modal-overlay').forEach(overlay => {
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
-    });
+    // 0. Universal Accessibility: Modal ARIA (static + dynamically added) + Escape close + Sidebar keyboard navigation
+    const applyModalAria = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      if (root.classList && root.classList.contains('modal-overlay')) {
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+      }
+      root.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+      });
+    };
+    applyModalAria(document);
+
+    if (typeof MutationObserver !== 'undefined') {
+      const modalObserver = new MutationObserver(mutations => {
+        mutations.forEach(m => m.addedNodes.forEach(node => {
+          if (node.nodeType === 1) applyModalAria(node);
+        }));
+      });
+      modalObserver.observe(document.body, { childList: true });
+    }
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      let closedAny = false;
       document.querySelectorAll('.modal-overlay').forEach(overlay => {
         if (overlay.classList.contains('open')) {
           overlay.classList.remove('open');
+          closedAny = true;
         }
         if (overlay.style.display && overlay.style.display !== 'none') {
           overlay.style.display = 'none';
+          closedAny = true;
         }
       });
+      if (closedAny) {
+        document.body.style.overflow = '';
+      }
     });
 
     document.querySelectorAll('.nav-item').forEach(item => {

@@ -2369,10 +2369,9 @@ body {
     height: auto !important;
     overflow: visible !important;
     background: none !important;
-    display: block !important;
     padding: 0 !important;
   }
-  .modal-container, .modal-card, .modal-body {
+  .modal-container, .modal-card, .modal-body, .modal-scroll-area {
     box-shadow: none !important;
     border: none !important;
     max-width: 100% !important;
